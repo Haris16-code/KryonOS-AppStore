@@ -28,12 +28,12 @@
       "app_sha256": "af8e64f7b4edd2b194381b5f0790d5ffe12e36ab5a26964b50e6e78ffa566b46",
       "api": 1
     },
-    "Scientific calculator": {
+    "Scientific Calc": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Scientific-calculator/app.json",
-      "meta_sha256": "291178ec2550b5c321306a5be34a8c0247dbce369ec833ee72785ca4f76694b9",
+      "meta_sha256": "b2ce2ba1582038e0b74e4fc0433418c1caef16c859f34d4860e9c2f6784385ed",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Scientific-calculator/main.js",
       "app_sha256": "347dccc23a6cc6b8fe3608468e927c1c0ff21110e1fcc50cff4f2956fefcf10a",
-      "api": 1
+      "api": 2
     },
     "Stopwatch": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Stopwatch/app.json",
