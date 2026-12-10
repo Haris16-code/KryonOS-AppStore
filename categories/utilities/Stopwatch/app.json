@@ -1,14 +1,13 @@
 {
   "name": "Stopwatch",
-  "packageName": "com.kryon.stopwatch",
-  "version": "1.0.0",
-  "api": 1,
+  "packageName": "com.shifat100.stopwatch",
+  "version": "1.1.0",
+  "api": 2,
+  "main": "main.js",
   "author": "shifat100",
   "type": "App",
   "category": "Utility",
-  "description": "Precision digital stopwatch with lap tracking, analytics, and file export.",
-  "permissions": [
-    "storage"
-  ],
+  "description": "Precision digital stopwatch with lap tracking, best/worst lap highlights, responsive layout, and file export.",
+  "changelog": "Added responsive portrait/landscape/compact layouts, flicker-free timer sprite buffer, Keyboard & Trackball controls, and clean exit.",
   "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Stopwatch/app.json"
 }
