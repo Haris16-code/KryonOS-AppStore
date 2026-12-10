@@ -84,12 +84,12 @@
       "app_sha256": "ec7a222e527f1eafa87aa3fb46e4c7b73a20782e98addaeb6973f714389ce69f",
       "api": 1
     },
-    "Star Skiff": {
+    "Star Skiff: Void Rift": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/starskiff/app.json",
-      "meta_sha256": "d3429728ef70e1d060a5d6b4c23224627039311a63b7331132c2b9837ed19e1c",
+      "meta_sha256": "2e15431553d074dc720839f8437ec7792ac732be19076e233da4843026e22758",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/starskiff/main.js",
       "app_sha256": "0e44fa2d224bec2acc8cd3d7c3bd9fcce061a02b98be3cea63a1c4f265c9d375",
-      "api": 1
+      "api": 2
     },
     "Neon Tetris": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/tetris/app.json",
