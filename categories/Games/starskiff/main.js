@@ -11,6 +11,7 @@ var GLOBAL_OBJ = (function () { return this; })();
 
 var SCREEN_W = 320;
 var SCREEN_H = 240;
+var SLICE_H = 30;
 
 /* ---------------------------------------------------------
    1. RUNTIME & HAL AUTO-DISCOVERY ADAPTER
@@ -29,6 +30,17 @@ function nowMs() {
 }
 
 function halInitScreenSize() {
+  if (typeof System !== "undefined") {
+    if (typeof System.screenWidth === "function" && typeof System.screenHeight === "function") {
+      var sw = System.screenWidth();
+      var sh = System.screenHeight();
+      if (sw >= 64 && sh >= 64) {
+        SCREEN_W = sw | 0;
+        SCREEN_H = sh | 0;
+        return;
+      }
+    }
+  }
   var objs = [];
   if (typeof Display !== "undefined") objs.push(Display);
   if (typeof Device !== "undefined") objs.push(Device);
@@ -290,27 +302,47 @@ function halReadTouch(now) {
 }
 
 function halReadKey() {
-  var k = null;
+  var ev = null;
   if (typeof Keyboard !== "undefined") {
-    if (typeof Keyboard.read === "function") k = Keyboard.read();
-    else if (typeof Keyboard.getKey === "function") k = Keyboard.getKey();
+    if (typeof Keyboard.isAvailable === "function" && !Keyboard.isAvailable()) {
+      return "";
+    }
+    if (typeof Keyboard.getEvent === "function") {
+      ev = Keyboard.getEvent();
+      if (!ev) return "";
+      if (typeof ev === "object") {
+        if (ev.char && ev.char.length === 1) {
+          var cc = ev.char.charCodeAt(0);
+          if (cc >= 32 && cc < 127) return ev.char;
+        }
+        if (ev.name) return String(ev.name);
+        if (ev.char && ev.char.length > 0 && ev.char.charCodeAt(0) > 0) return String(ev.char);
+        if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
+        return "";
+      }
+      return String(ev);
+    }
+    if (typeof Keyboard.read === "function") ev = Keyboard.read();
+    else if (typeof Keyboard.getKey === "function") ev = Keyboard.getKey();
     else if (typeof Keyboard.available === "function" && Keyboard.available()) {
-      k = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
+      ev = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
     }
   } else if (typeof System !== "undefined" && typeof System.getKey === "function") {
-    k = System.getKey();
+    ev = System.getKey();
   }
-  if (!k) return "";
-  if (typeof k === "object") {
-    if (k.key) return String(k.key);
-    if (k.char) return String(k.char);
-    if (typeof k.code === "number" && k.code > 0) return String.fromCharCode(k.code);
+  if (!ev) return "";
+  if (typeof ev === "object") {
+    if (ev.name) return String(ev.name);
+    if (ev.key) return String(ev.key);
+    if (ev.char) return String(ev.char);
+    if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
     return "";
   }
-  return String(k);
+  return String(ev);
 }
 
 var _tbState = { dx: 0, dy: 0, click: false };
+var _tbClickWasDown = false;
 
 function halReadTrackball() {
   _tbState.dx = 0;
@@ -318,27 +350,45 @@ function halReadTrackball() {
   _tbState.click = false;
   if (typeof Trackball === "undefined") return _tbState;
 
-  var r = null;
-  if (typeof Trackball.read === "function") r = Trackball.read();
-  else if (typeof Trackball.get === "function") r = Trackball.get();
-  else if (typeof Trackball.poll === "function") r = Trackball.poll();
+  var rawClick = false;
 
-  if (r) {
-    if (r.up) _tbState.dy = -1;
-    else if (r.down) _tbState.dy = 1;
-    else if (typeof r.dy === "number") _tbState.dy = r.dy;
+  if (typeof Trackball.getDelta === "function") {
+    var d = Trackball.getDelta();
+    if (d) {
+      if (typeof d.dx === "number") _tbState.dx = d.dx;
+      if (typeof d.dy === "number") _tbState.dy = d.dy;
+    }
+    if (typeof Trackball.isClicked === "function") {
+      rawClick = !!Trackball.isClicked();
+    }
+  } else {
+    var r = null;
+    if (typeof Trackball.read === "function") r = Trackball.read();
+    else if (typeof Trackball.get === "function") r = Trackball.get();
+    else if (typeof Trackball.poll === "function") r = Trackball.poll();
 
-    if (r.left) _tbState.dx = -1;
-    else if (r.right) _tbState.dx = 1;
-    else if (typeof r.dx === "number") _tbState.dx = r.dx;
+    if (r) {
+      if (r.up) _tbState.dy = -1;
+      else if (r.down) _tbState.dy = 1;
+      else if (typeof r.dy === "number") _tbState.dy = r.dy;
 
-    _tbState.click = !!(r.click || r.enter || r.pressed);
+      if (r.left) _tbState.dx = -1;
+      else if (r.right) _tbState.dx = 1;
+      else if (typeof r.dx === "number") _tbState.dx = r.dx;
+
+      rawClick = !!(r.click || r.enter || r.pressed);
+    }
   }
+
+  if (rawClick && !_tbClickWasDown) {
+    _tbState.click = true;
+  }
+  _tbClickWasDown = rawClick;
   return _tbState;
 }
 
 /* ---------------------------------------------------------
-   2. MATH, COLORS & DOUBLE-BUFFER GRAPHICS (RGB565)
+   2. MATH, COLORS & SLICED DOUBLE-BUFFER GRAPHICS (RGB565)
    --------------------------------------------------------- */
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -352,7 +402,6 @@ function rgb565(r, g, b) {
   return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
 }
 
-// Sector color themes (0: Cobalt Canyon, 1: Amber Sun-Forge, 2: Crimson Void-Core)
 var SECTOR_THEMES = [
   {
     name: "COBALT CANYON",
@@ -423,19 +472,24 @@ var C_SHIELD_ORB = rgb565(72, 238, 206);
 var C_RED_HEART  = rgb565(255, 68, 88);
 
 var renderMode = "direct";
+var curSliceY = 0;
+var curSliceH = 240;
 
 function initDoubleBuffer() {
-  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
-    if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
-      renderMode = "k3d";
-      return;
-    }
-  }
-  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function") {
+  var bufH = Math.min(SLICE_H, SCREEN_H);
+  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function" && typeof G.pushSprite === "function") {
     try {
-      if (G.createSprite(SCREEN_W, SCREEN_H)) {
+      if (G.createSprite(SCREEN_W, bufH)) {
         G.bindSprite(true);
         renderMode = "sprite";
+        return;
+      }
+    } catch (e) {}
+  }
+  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
+    try {
+      if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
+        renderMode = "k3d";
         return;
       }
     } catch (e) {}
@@ -444,10 +498,13 @@ function initDoubleBuffer() {
 }
 
 function releaseDoubleBuffer() {
-  if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
-    Kryon3D.end();
-  } else if (renderMode === "sprite" && typeof G.bindSprite === "function") {
+  if (renderMode === "sprite" && typeof G.bindSprite === "function") {
     G.bindSprite(false);
+    if (typeof G.deleteSprite === "function") {
+      try { G.deleteSprite(); } catch (e) {}
+    }
+  } else if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
+    Kryon3D.end();
   }
 }
 
@@ -456,67 +513,108 @@ function beginFrame(bgColor) {
   else G.fillScreen(bgColor);
 }
 
-function endFrame() {
-  if (renderMode === "k3d") Kryon3D.render(0, 0);
-  else if (renderMode === "sprite" && typeof G.pushSprite === "function") G.pushSprite(0, 0);
+function endFrame(sliceY) {
+  if (renderMode === "sprite") G.pushSprite(0, sliceY | 0);
+  else if (renderMode === "k3d") Kryon3D.render(0, 0);
 }
 
 function gDrawPixel(x, y, c) {
-  x = x | 0; y = y | 0;
-  if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H) return;
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  if (x < 0 || y < 0 || x >= SCREEN_W || y >= curSliceH) return;
   G.drawPixel(x, y, c);
 }
 
+function gDrawFastHLine(x, y, w, c) {
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  w = w | 0;
+  if (y < 0 || y >= curSliceH || w <= 0) return;
+  if (x < 0) { w += x; x = 0; }
+  if (x + w > SCREEN_W) w = SCREEN_W - x;
+  if (w <= 0) return;
+  if (typeof G.drawFastHLine === "function") {
+    G.drawFastHLine(x, y, w, c);
+  } else if (typeof G.fillRect === "function") {
+    G.fillRect(x, y, w, 1, c);
+  } else {
+    G.drawLine(x, y, x + w - 1, y, c);
+  }
+}
+
 function gDrawLine(x0, y0, x1, y1, c) {
-  G.drawLine(x0 | 0, y0 | 0, x1 | 0, y1 | 0, c);
+  var iy0 = y0 | 0;
+  var iy1 = y1 | 0;
+  var minY = iy0 < iy1 ? iy0 : iy1;
+  var maxY = iy0 > iy1 ? iy0 : iy1;
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+  G.drawLine(x0 | 0, iy0 - curSliceY, x1 | 0, iy1 - curSliceY, c);
 }
 
 function gFillRect(x, y, w, h, c) {
   if (w <= 0 || h <= 0) return;
-  G.fillRect(x | 0, y | 0, w | 0, h | 0, c);
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
+  G.fillRect(x | 0, iy - curSliceY, w | 0, ih, c);
 }
 
 function gDrawRect(x, y, w, h, c) {
   x = x | 0; y = y | 0; w = w | 0; h = h | 0;
   if (w <= 0 || h <= 0) return;
+  if (y + h <= curSliceY || y >= curSliceY + curSliceH) return;
   if (typeof G.drawRect === "function") {
-    G.drawRect(x, y, w, h, c);
+    G.drawRect(x, y - curSliceY, w, h, c);
   } else {
-    gDrawLine(x, y, x + w - 1, y, c);
-    gDrawLine(x, y + h - 1, x + w - 1, y + h - 1, c);
+    gDrawFastHLine(x, y, w, c);
+    gDrawFastHLine(x, y + h - 1, w, c);
     gDrawLine(x, y, x, y + h - 1, c);
     gDrawLine(x + w - 1, y, x + w - 1, y + h - 1, c);
   }
 }
 
 function gDrawRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.drawRoundRect === "function") {
-    G.drawRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.drawRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gDrawRect(x, y, w, h, c);
+    gDrawRect(x, iy, w, ih, c);
   }
 }
 
 function gFillRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.fillRoundRect === "function") {
-    G.fillRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.fillRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gFillRect(x, y, w, h, c);
+    gFillRect(x, iy, w, ih, c);
   }
 }
 
 function gFillCircle(x, y, r, c) {
   r = r | 0;
   if (r <= 0) { gDrawPixel(x, y, c); return; }
-  G.fillCircle(x | 0, y | 0, r, c);
+  var iy = y | 0;
+  if (iy + r < curSliceY || iy - r >= curSliceY + curSliceH) return;
+  G.fillCircle(x | 0, iy - curSliceY, r, c);
 }
 
 function gDrawText(txt, x, y, fg, bg, font) {
+  var f = font || 1;
+  var ch = (f === 2) ? 20 : 12;
+  var iy = y | 0;
+  if (iy + ch < curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.setTextColor === "function") {
     if (typeof bg === "number" && bg >= 0) G.setTextColor(fg, bg);
     else G.setTextColor(fg);
   }
-  G.drawString(String(txt), x | 0, y | 0, font || 1);
+  G.drawString(String(txt), x | 0, iy - curSliceY, f);
 }
 
 var _qx = [0, 0, 0, 0];
@@ -533,10 +631,22 @@ function fillQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
     if (_qy[i] < minY) minY = _qy[i];
     if (_qy[i] > maxY) maxY = _qy[i];
   }
-  var yStart = Math.max(0, Math.floor(minY));
-  var yEnd = Math.min(SCREEN_H - 1, Math.ceil(maxY));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
 
-  var y, j, leftX, rightX, ix, yA, yB;
+  if (typeof G.fillTriangle === "function") {
+    var gy0 = (y0 | 0) - curSliceY;
+    var gy1 = (y1 | 0) - curSliceY;
+    var gy2 = (y2 | 0) - curSliceY;
+    var gy3 = (y3 | 0) - curSliceY;
+    G.fillTriangle(x0 | 0, gy0, x1 | 0, gy1, x2 | 0, gy2, color);
+    G.fillTriangle(x0 | 0, gy0, x2 | 0, gy2, x3 | 0, gy3, color);
+    return;
+  }
+
+  var yStart = Math.max(curSliceY, Math.floor(minY));
+  var yEnd = Math.min(curSliceY + curSliceH - 1, Math.ceil(maxY));
+
+  var y, j, leftX, rightX, ix, yA, yB, lx, rx;
   for (y = yStart; y <= yEnd; y++) {
     leftX = 99999;
     rightX = -99999;
@@ -553,12 +663,27 @@ function fillQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
       if (rightX < 0 || leftX >= SCREEN_W) continue;
       if (leftX < 0) leftX = 0;
       if (rightX >= SCREEN_W) rightX = SCREEN_W - 1;
-      gDrawLine(Math.round(leftX), y, Math.round(rightX), y, color);
+      lx = Math.round(leftX);
+      rx = Math.round(rightX);
+      gDrawFastHLine(lx, y, rx - lx + 1, color);
     }
   }
 }
 
 function fillTri(x0, y0, x1, y1, x2, y2, color) {
+  var minY = Math.min(y0, Math.min(y1, y2));
+  var maxY = Math.max(y0, Math.max(y1, y2));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+
+  if (typeof G.fillTriangle === "function") {
+    G.fillTriangle(
+      x0 | 0, (y0 | 0) - curSliceY,
+      x1 | 0, (y1 | 0) - curSliceY,
+      x2 | 0, (y2 | 0) - curSliceY,
+      color
+    );
+    return;
+  }
   fillQuad(x0, y0, x1, y1, x2, y2, x2, y2, color);
 }
 
@@ -569,25 +694,17 @@ function strokeQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
   gDrawLine(x3, y3, x0, y0, color);
 }
 
-function fillEllipse(cx, cy, rx, ry, color) {
-  var iry = Math.round(ry);
-  if (iry <= 0 || rx <= 0) return;
-  var icx = Math.round(cx);
-  var icy = Math.round(cy);
-  var dy, py, norm, sq, dx, x0, x1;
-  for (dy = -iry; dy <= iry; dy++) {
-    py = icy + dy;
-    if (py < 0 || py >= SCREEN_H) continue;
-    norm = dy / iry;
-    sq = 1 - norm * norm;
-    if (sq < 0) sq = 0;
-    dx = Math.round(rx * FM.sqrt(sq));
-    x0 = icx - dx;
-    x1 = icx + dx;
-    if (x1 < 0 || x0 >= SCREEN_W) continue;
-    if (x0 < 0) x0 = 0;
-    if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
-    gDrawLine(x0, py, x1, py, color);
+function fillEllipseFast(cx, cy, rx, ry, color) {
+  var irx = Math.max(1, Math.round(rx));
+  var iry = Math.max(1, Math.round(ry));
+  if (cy + iry < curSliceY || cy - iry >= curSliceY + curSliceH) return;
+
+  if (typeof G.fillEllipse === "function") {
+    G.fillEllipse(cx | 0, (cy | 0) - curSliceY, irx, iry, color);
+  } else if (typeof G.fillRoundRect === "function") {
+    gFillRoundRect(cx - irx, cy - iry, irx * 2, iry * 2, iry, color);
+  } else {
+    gFillCircle(cx, cy, Math.max(2, Math.round(ry * 1.2)), color);
   }
 }
 
@@ -658,7 +775,7 @@ function project3D(wx, wy, wz, out) {
   var rx = wx * cosY - wy * sinY;
   var ry = wx * sinY + wy * cosY;
 
-  var tiltRad = camTilt * 0.84; // ~48 degrees perspective tilt
+  var tiltRad = camTilt * 0.84;
   var cosT = FM.cos(tiltRad);
   var sinT = FM.sin(tiltRad);
 
@@ -710,7 +827,6 @@ var skiff = {
   bank: 0, fireCool: 0, invuln: 0
 };
 
-// Obstacle types: 0 = Obsidian Pillar, 1 = Crystal Barrier, 2 = Hunter Drone
 var MAX_OBS = 10;
 var obstacles = [];
 (function initObs() {
@@ -719,38 +835,44 @@ var obstacles = [];
     obstacles.push({
       active: false, type: 0, x: 0, y: 0, z: 0,
       hw: 12, hd: 12, hz: 28, hp: 1, flash: 0,
-      phase: 0, fireCool: 1.5, speedMul: 1.0
+      phase: 0, fireCool: 1.5, speedMul: 1.0,
+      px: 0, py: 0, pr: 8, minY: 0, maxY: 0,
+      tx0: 0, ty0: 0, tx1: 0, ty1: 0, tx2: 0, ty2: 0, tx3: 0, ty3: 0,
+      bx0: 0, by0: 0, bx1: 0, by1: 0, bx2: 0, by2: 0, bx3: 0, by3: 0
     });
   }
 })();
 
-// Player plasma bolts & drone sparks
 var MAX_BOLTS = 12;
 var bolts = [];
 (function initBolts() {
   var i;
   for (i = 0; i < MAX_BOLTS; i++) {
-    bolts.push({ active: false, isEnemy: false, x: 0, y: 0, z: 10, vx: 0, vy: 0 });
+    bolts.push({
+      active: false, isEnemy: false, x: 0, y: 0, z: 10, vx: 0, vy: 0,
+      px: 0, py: 0, pr: 3, minY: 0, maxY: 0
+    });
   }
 })();
 
-// Collectible Sun Shards & Shield Orbs (type 0 = shard, 1 = shield)
 var MAX_SHARDS = 10;
 var shards = [];
 (function initShards() {
   var i;
   for (i = 0; i < MAX_SHARDS; i++) {
-    shards.push({ active: false, kind: 0, x: 0, y: 0, phase: 0 });
+    shards.push({
+      active: false, kind: 0, x: 0, y: 0, phase: 0,
+      px: 0, py: 0, pr: 6, minY: 0, maxY: 0
+    });
   }
 })();
 
-// Particle & popup pools
 var MAX_FX = 24;
 var fxPool = [];
 (function initFx() {
   var i;
   for (i = 0; i < MAX_FX; i++) {
-    fxPool.push({ active: false, x: 0, y: 0, z: 6, vx: 0, vy: 0, vz: 0, life: 0, color: C_SHARD_GOLD });
+    fxPool.push({ active: false, x: 0, y: 0, z: 6, vx: 0, vy: 0, vz: 0, life: 0, color: C_SHARD_GOLD, px: 0, py: 0, pr: 2 });
   }
 })();
 
@@ -761,7 +883,6 @@ var popups = [
   { active: false, x: 0, y: 0, txt: "", life: 0, color: C_SHARD_GOLD }
 ];
 
-// Depth-sort pool (kinds: 0=skiff, 1=obs, 2=shard, 3=bolt)
 var DRAW_OBS = 1, DRAW_SHARD = 2, DRAW_BOLT = 3, DRAW_SKIFF = 0;
 var drawItems = [];
 var drawCount = 0;
@@ -886,8 +1007,8 @@ function spawnObstacle() {
 
   var roll = FM.random();
   var t = 0;
-  if (roll > 0.62) t = 2;       // Hunter Drone
-  else if (roll > 0.30) t = 1;  // Crystal Barrier
+  if (roll > 0.62) t = 2;
+  else if (roll > 0.30) t = 1;
 
   o.active = true;
   o.type = t;
@@ -897,11 +1018,11 @@ function spawnObstacle() {
   o.phase = FM.random() * 6.28;
   o.fireCool = 1.0 + FM.random() * 1.4;
 
-  if (t === 0) { // Obsidian Pillar
+  if (t === 0) {
     o.hw = 11; o.hd = 11; o.hz = 32; o.z = 0; o.hp = 99; o.speedMul = 1.0;
-  } else if (t === 1) { // Destructible Crystal
+  } else if (t === 1) {
     o.hw = 13; o.hd = 9; o.hz = 20; o.z = 0; o.hp = 2; o.speedMul = 1.0;
-  } else { // Floating Hunter Drone
+  } else {
     o.hw = 9; o.hd = 9; o.hz = 16; o.z = 11; o.hp = (sector >= 3) ? 2 : 1; o.speedMul = 0.78;
   }
 }
@@ -983,7 +1104,6 @@ function updateSimulation(dt, now) {
     if (pp.life <= 0) pp.active = false;
   }
 
-  // Smooth camera tilt animation (always active even on Title/GameOver!)
   var targetTilt = is3DMode ? 1 : 0;
   camTilt += (targetTilt - camTilt) * 0.14;
   if (Math.abs(targetTilt - camTilt) < 0.004) camTilt = targetTilt;
@@ -1009,7 +1129,6 @@ function updateSimulation(dt, now) {
   if (skiff.fireCool > 0) skiff.fireCool = Math.max(0, skiff.fireCool - dt);
   if (skiff.invuln > 0) skiff.invuln = Math.max(0, skiff.invuln - dt);
 
-  // Move Skiff from keyboard/trackball + 1:1 touch drag
   var speed = 135;
   var vx = inputMove.dx * speed;
   var vy = inputMove.dy * speed;
@@ -1029,7 +1148,6 @@ function updateSimulation(dt, now) {
     fireBolt(false, skiff.x + 6, skiff.y - 10, 8, 0, -240);
   }
 
-  // Spawn canyon obstacles & Sun Shards
   obsSpawnTimer -= dt;
   if (obsSpawnTimer <= 0) {
     spawnObstacle();
@@ -1042,7 +1160,6 @@ function updateSimulation(dt, now) {
     shardSpawnTimer = 1.15;
   }
 
-  // Update bolts & check hits
   var j, b, o;
   for (i = 0; i < MAX_BOLTS; i++) {
     b = bolts[i];
@@ -1066,7 +1183,7 @@ function updateSimulation(dt, now) {
         if (Math.abs(b.x - o.x) <= o.hw + 3 && Math.abs(b.y - o.y) <= o.hd + 5) {
           b.active = false;
           if (o.type === 0) {
-            spawnFx(b.x, b.y, 10, C_WHITE, 4); // Sparks off obsidian pillar
+            spawnFx(b.x, b.y, 10, C_WHITE, 4);
           } else {
             o.hp--;
             o.flash = 0.12;
@@ -1076,7 +1193,7 @@ function updateSimulation(dt, now) {
               addScore(pts);
               spawnFx(o.x, o.y, o.type === 2 ? C_DRONE : C_CRYS_TOP, 10);
               spawnPopup(o.x, o.y, "+" + pts, o.type === 2 ? C_DRONE_EYE : C_CRYS_TOP);
-              if (FM.random() < 0.22) spawnShard(1, o.x, o.y); // Drop shield orb!
+              if (FM.random() < 0.22) spawnShard(1, o.x, o.y);
             } else {
               spawnFx(b.x, b.y, C_CRYS_TOP, 4);
             }
@@ -1087,7 +1204,6 @@ function updateSimulation(dt, now) {
     }
   }
 
-  // Update obstacles
   for (i = 0; i < MAX_OBS; i++) {
     o = obstacles[i];
     if (!o.active) continue;
@@ -1113,7 +1229,6 @@ function updateSimulation(dt, now) {
       continue;
     }
 
-    // Skiff collision
     if (Math.abs(o.x - skiff.x) < o.hw + 8 && Math.abs(o.y - skiff.y) < o.hd + 8) {
       if (warpTimer > 0) {
         o.active = false;
@@ -1126,7 +1241,6 @@ function updateSimulation(dt, now) {
     }
   }
 
-  // Update Sun Shards & Shields
   var s;
   for (i = 0; i < MAX_SHARDS; i++) {
     s = shards[i];
@@ -1167,207 +1281,339 @@ function updateSimulation(dt, now) {
 }
 
 /* ---------------------------------------------------------
-   7. 2D + 3D WORLD & ENTITY RENDERERS
+   7. PRE-PROJECTED SLICED 2D / 3D WORLD RENDERING
    --------------------------------------------------------- */
-var _t0 = { x: 0, y: 0, scale: 1, depth: 0 };
-var _t1 = { x: 0, y: 0, scale: 1, depth: 0 };
-var _t2 = { x: 0, y: 0, scale: 1, depth: 0 };
-var _t3 = { x: 0, y: 0, scale: 1, depth: 0 };
-var _b0 = { x: 0, y: 0, scale: 1, depth: 0 };
-var _b1 = { x: 0, y: 0, scale: 1, depth: 0 };
-var _b2 = { x: 0, y: 0, scale: 1, depth: 0 };
-var _b3 = { x: 0, y: 0, scale: 1, depth: 0 };
+var _deck = {
+  t0x: 0, t0y: 0, t1x: 0, t1y: 0, t2x: 0, t2y: 0, t3x: 0, t3y: 0,
+  b0x: 0, b0y: 0, b1x: 0, b1y: 0, b2x: 0, b2y: 0, b3x: 0, b3y: 0,
+  minY: 0, maxY: 0, hCount: 0, vCount: 4
+};
+var _ghLines = [];
+var _gvLines = [];
+(function initGridPools() {
+  var i;
+  for (i = 0; i < 10; i++) _ghLines.push({ x0: 0, y0: 0, x1: 0, y1: 0 });
+  for (i = 0; i < 4; i++) _gvLines.push({ x0: 0, y0: 0, x1: 0, y1: 0 });
+})();
+
+var _shadowPool = [];
+var _shadowCount = 0;
+(function initShadowPool() {
+  var i;
+  for (i = 0; i < 24; i++) _shadowPool.push({ x: 0, y: 0, rx: 4, ry: 2 });
+})();
+
+var _skiffScr = {
+  nx: 0, ny: 0, lx: 0, ly: 0, rx: 0, ry: 0, tx: 0, ty: 0, fx: 0, fy: 0,
+  mxL: 0, myL: 0, mxR: 0, myR: 0, cx: 0, cy: 0, cr: 2, sr: 12,
+  minY: 0, maxY: 0
+};
+
 var _p2 = { x: 0, y: 0, scale: 1, depth: 0 };
 var _p3 = { x: 0, y: 0, scale: 1, depth: 0 };
 
-function drawCanyonDeck(theme) {
+function pushShadow(wx, wy, rad) {
+  if (_shadowCount >= _shadowPool.length) return;
+  project3D(wx, wy, 0, _pOut);
+  var r = rad * _pOut.scale;
+  var sh = _shadowPool[_shadowCount++];
+  sh.x = _pOut.x;
+  sh.y = _pOut.y;
+  sh.rx = r;
+  sh.ry = r * lerp(1, 0.52, camTilt);
+}
+
+function prepareSceneFrame(now) {
   var hw = WORLD_HALF_W + 4;
   var hh = WORLD_HALF_H + 4;
   var slabThick = 14 * camTilt;
 
-  project3D(-hw, -hh, 0, _t0);
-  project3D(hw, -hh, 0, _t1);
-  project3D(hw, hh, 0, _t2);
-  project3D(-hw, hh, 0, _t3);
+  project3D(-hw, -hh, 0, _pOut); _deck.t0x = _pOut.x; _deck.t0y = _pOut.y;
+  project3D(hw, -hh, 0, _pOut);  _deck.t1x = _pOut.x; _deck.t1y = _pOut.y;
+  project3D(hw, hh, 0, _pOut);   _deck.t2x = _pOut.x; _deck.t2y = _pOut.y;
+  project3D(-hw, hh, 0, _pOut);  _deck.t3x = _pOut.x; _deck.t3y = _pOut.y;
+
+  _deck.minY = Math.min(_deck.t0y, _deck.t1y) - 2;
+  _deck.maxY = Math.max(_deck.t2y, _deck.t3y) + 2;
 
   if (camTilt > 0.02) {
-    project3D(-hw, -hh, -slabThick, _b0);
-    project3D(hw, -hh, -slabThick, _b1);
-    project3D(hw, hh, -slabThick, _b2);
-    project3D(-hw, hh, -slabThick, _b3);
-
-    if (camYaw * camTilt > 0.005) {
-      fillQuad(_t0.x, _t0.y, _t3.x, _t3.y, _b3.x, _b3.y, _b0.x, _b0.y, theme.deckSide);
-    } else if (camYaw * camTilt < -0.005) {
-      fillQuad(_t1.x, _t1.y, _t2.x, _t2.y, _b2.x, _b2.y, _b1.x, _b1.y, theme.deckSide);
-    }
-    fillQuad(_t3.x, _t3.y, _t2.x, _t2.y, _b2.x, _b2.y, _b3.x, _b3.y, theme.deckEdge);
+    project3D(-hw, -hh, -slabThick, _pOut); _deck.b0x = _pOut.x; _deck.b0y = _pOut.y;
+    project3D(hw, -hh, -slabThick, _pOut);  _deck.b1x = _pOut.x; _deck.b1y = _pOut.y;
+    project3D(hw, hh, -slabThick, _pOut);   _deck.b2x = _pOut.x; _deck.b2y = _pOut.y;
+    project3D(-hw, hh, -slabThick, _pOut);  _deck.b3x = _pOut.x; _deck.b3y = _pOut.y;
+    _deck.maxY = Math.max(_deck.maxY, Math.max(_deck.b2y, _deck.b3y)) + 2;
   }
 
-  fillQuad(_t0.x, _t0.y, _t1.x, _t1.y, _t2.x, _t2.y, _t3.x, _t3.y, theme.deck);
-
-  // Scrolling canyon grid lines
-  var gy, gx;
-  for (gy = -hh + scrollOffset; gy <= hh; gy += 30) {
+  var gy, k = 0;
+  for (gy = -hh + scrollOffset; gy <= hh && k < _ghLines.length; gy += 30) {
     project3D(-hw, gy, 0, _pOut);
     project3D(hw, gy, 0, _p2);
-    gDrawLine(_pOut.x, _pOut.y, _p2.x, _p2.y, theme.grid);
+    _ghLines[k].x0 = _pOut.x; _ghLines[k].y0 = _pOut.y;
+    _ghLines[k].x1 = _p2.x;   _ghLines[k].y1 = _p2.y;
+    k++;
   }
+  _deck.hCount = k;
+
+  var gx, vi = 0;
   for (gx = -60; gx <= 60; gx += 40) {
     project3D(gx, -hh, 0, _pOut);
     project3D(gx, hh, 0, _p2);
-    gDrawLine(_pOut.x, _pOut.y, _p2.x, _p2.y, theme.grid);
+    _gvLines[vi].x0 = _pOut.x; _gvLines[vi].y0 = _pOut.y;
+    _gvLines[vi].x1 = _p2.x;   _gvLines[vi].y1 = _p2.y;
+    vi++;
+  }
+  _deck.vCount = vi;
+
+  // Floor shadows
+  _shadowCount = 0;
+  var i, o, s, b;
+  if (camTilt > 0.03) {
+    pushShadow(skiff.x, skiff.y, 10);
+    for (i = 0; i < MAX_OBS; i++) {
+      o = obstacles[i];
+      if (o.active && o.type === 2) pushShadow(o.x, o.y, 8);
+    }
+    for (i = 0; i < MAX_SHARDS; i++) {
+      s = shards[i];
+      if (s.active) pushShadow(s.x, s.y, 5);
+    }
   }
 
-  // Glowing side canyon rails
-  gDrawLine(_t0.x, _t0.y, _t3.x, _t3.y, warpTimer > 0 ? C_SHIP_WARP : theme.rail);
-  gDrawLine(_t1.x, _t1.y, _t2.x, _t2.y, warpTimer > 0 ? C_SHIP_WARP : theme.rail);
-}
+  // Depth-sort entities & pre-project
+  drawCount = 0;
+  pushDraw(DRAW_SKIFF, skiff, project3D(skiff.x, skiff.y, skiff.z * camTilt, _pOut).depth);
 
-function draw3DBox(wx, wy, hw, hd, hz, topC, frontC, sideC) {
-  var hZ = hz * camTilt;
-  project3D(wx - hw, wy - hd, hZ, _t0);
-  project3D(wx + hw, wy - hd, hZ, _t1);
-  project3D(wx + hw, wy + hd, hZ, _t2);
-  project3D(wx - hw, wy + hd, hZ, _t3);
-
-  if (camTilt <= 0.03) {
-    fillQuad(_t0.x, _t0.y, _t1.x, _t1.y, _t2.x, _t2.y, _t3.x, _t3.y, topC);
-    strokeQuad(_t0.x, _t0.y, _t1.x, _t1.y, _t2.x, _t2.y, _t3.x, _t3.y, sideC);
-    return;
-  }
-
-  project3D(wx - hw, wy - hd, 0, _b0);
-  project3D(wx + hw, wy - hd, 0, _b1);
-  project3D(wx + hw, wy + hd, 0, _b2);
-  project3D(wx - hw, wy + hd, 0, _b3);
-
-  if (wx >= 0) {
-    fillQuad(_t0.x, _t0.y, _t3.x, _t3.y, _b3.x, _b3.y, _b0.x, _b0.y, sideC);
-  } else {
-    fillQuad(_t1.x, _t1.y, _t2.x, _t2.y, _b2.x, _b2.y, _b1.x, _b1.y, sideC);
-  }
-  fillQuad(_t3.x, _t3.y, _t2.x, _t2.y, _b2.x, _b2.y, _b3.x, _b3.y, frontC);
-  fillQuad(_t0.x, _t0.y, _t1.x, _t1.y, _t2.x, _t2.y, _t3.x, _t3.y, topC);
-  strokeQuad(_t0.x, _t0.y, _t1.x, _t1.y, _t2.x, _t2.y, _t3.x, _t3.y, sideC);
-}
-
-function drawDroneEntity(o) {
-  var lz = o.z * camTilt;
-  project3D(o.x, o.y, lz, _pOut);
-  var r = Math.max(4, Math.round(9 * _pOut.scale));
-  if (o.flash > 0) {
-    gFillCircle(_pOut.x, _pOut.y, r, C_WHITE);
-  } else if (camTilt <= 0.03) {
-    gFillCircle(_pOut.x, _pOut.y, r, C_DRONE);
-    gFillCircle(_pOut.x, _pOut.y, Math.max(2, (r * 0.45) | 0), C_DRONE_EYE);
-  } else {
-    gFillCircle(_pOut.x, _pOut.y, r, C_DRONE_DARK);
-    gFillCircle(_pOut.x - r * 0.1, _pOut.y - r * 0.1, Math.max(2, (r * 0.82) | 0), C_DRONE);
-    gFillCircle(_pOut.x - r * 0.25, _pOut.y - r * 0.25, Math.max(1, (r * 0.35) | 0), C_DRONE_HI);
-    gFillCircle(_pOut.x, _pOut.y + r * 0.15, Math.max(1, (r * 0.28) | 0), C_DRONE_EYE);
-  }
-}
-
-function drawShardEntity(s) {
-  var bob = FM.sin(s.phase) * 3.0;
-  var lz = (6 + bob) * camTilt;
-  project3D(s.x, s.y, lz, _pOut);
-  var r = Math.max(3, Math.round(6 * _pOut.scale));
-  if (s.kind === 1) {
-    gFillCircle(_pOut.x, _pOut.y, r, C_SHIELD_ORB);
-    gFillCircle(_pOut.x - r * 0.25, _pOut.y - r * 0.25, Math.max(1, (r * 0.4) | 0), C_WHITE);
-  } else {
-    // Rotating golden Sun Shard diamond
-    fillQuad(_pOut.x, _pOut.y - r, _pOut.x + r * 0.8, _pOut.y, _pOut.x, _pOut.y + r, _pOut.x - r * 0.8, _pOut.y, C_SHARD_GOLD);
-    gFillCircle(_pOut.x, _pOut.y - r * 0.2, Math.max(1, (r * 0.28) | 0), C_SHARD_HI);
-  }
-}
-
-function drawBoltEntity(b) {
-  project3D(b.x, b.y, b.z * camTilt, _pOut);
-  var r = Math.max(2, Math.round((b.isEnemy ? 3.5 : 3.0) * _pOut.scale));
-  if (b.isEnemy) {
-    gFillCircle(_pOut.x, _pOut.y, r, C_SPARK);
-    gFillCircle(_pOut.x, _pOut.y, Math.max(1, r - 1), C_SHARD_GOLD);
-  } else {
-    gFillCircle(_pOut.x, _pOut.y, r + 1, C_BOLT);
-    gFillCircle(_pOut.x, _pOut.y, Math.max(1, r - 1), C_BOLT_CORE);
-  }
-}
-
-function drawSkiffEntity(now) {
-  if (skiff.invuln > 0 && (((now / 80) | 0) & 1) === 1) return;
-
+  // Skiff geometry
   var lz = skiff.z * camTilt;
   var bankZ = skiff.bank * 4.5 * camTilt;
-
-  // Nose, left wingtip, right wingtip, tail core
   project3D(skiff.x, skiff.y - 12, lz, _pOut);
   project3D(skiff.x - 11, skiff.y + 8, lz - bankZ, _p2);
   project3D(skiff.x + 11, skiff.y + 8, lz + bankZ, _p3);
-  project3D(skiff.x, skiff.y + 4, lz + 3 * camTilt, _t0);
+  _skiffScr.nx = _pOut.x; _skiffScr.ny = _pOut.y;
+  _skiffScr.lx = _p2.x;   _skiffScr.ly = _p2.y;
+  _skiffScr.rx = _p3.x;   _skiffScr.ry = _p3.y;
+  project3D(skiff.x, skiff.y + 4, lz + 3 * camTilt, _pOut);
+  _skiffScr.tx = _pOut.x; _skiffScr.ty = _pOut.y;
+  var flame = 5 + (((now / 50) | 0) & 1) * 4;
+  project3D(skiff.x, skiff.y + 8 + flame, lz, _p2);
+  _skiffScr.fx = _p2.x;   _skiffScr.fy = _p2.y;
+  _skiffScr.mxL = (_skiffScr.lx + _skiffScr.tx) * 0.5;
+  _skiffScr.myL = (_skiffScr.ly + _skiffScr.ty) * 0.5;
+  _skiffScr.mxR = (_skiffScr.rx + _skiffScr.tx) * 0.5;
+  _skiffScr.myR = (_skiffScr.ry + _skiffScr.ty) * 0.5;
+  _skiffScr.cx = (_skiffScr.nx + _skiffScr.tx) * 0.5;
+  _skiffScr.cy = (_skiffScr.ny + _skiffScr.ty) * 0.5;
+  _skiffScr.cr = Math.max(2, Math.round(2.5 * _pOut.scale));
+  _skiffScr.sr = Math.max(10, Math.round(14 * _pOut.scale));
+  _skiffScr.minY = Math.min(_skiffScr.ny, _skiffScr.ty - _skiffScr.sr - 4);
+  _skiffScr.maxY = Math.max(Math.max(_skiffScr.ly, _skiffScr.ry), Math.max(_skiffScr.fy, _skiffScr.ty + _skiffScr.sr)) + 4;
+
+  for (i = 0; i < MAX_OBS; i++) {
+    o = obstacles[i];
+    if (!o.active) continue;
+    pushDraw(DRAW_OBS, o, project3D(o.x, o.y, (o.z + o.hz * 0.5) * camTilt, _pOut).depth);
+    if (o.type === 2) {
+      project3D(o.x, o.y, o.z * camTilt, _pOut);
+      o.px = _pOut.x; o.py = _pOut.y;
+      o.pr = Math.max(4, Math.round(9 * _pOut.scale));
+      o.minY = o.py - o.pr - 2;
+      o.maxY = o.py + o.pr + 2;
+    } else {
+      var hZ = o.hz * camTilt;
+      project3D(o.x - o.hw, o.y - o.hd, hZ, _pOut); o.tx0 = _pOut.x; o.ty0 = _pOut.y;
+      project3D(o.x + o.hw, o.y - o.hd, hZ, _pOut); o.tx1 = _pOut.x; o.ty1 = _pOut.y;
+      project3D(o.x + o.hw, o.y + o.hd, hZ, _pOut); o.tx2 = _pOut.x; o.ty2 = _pOut.y;
+      project3D(o.x - o.hw, o.y + o.hd, hZ, _pOut); o.tx3 = _pOut.x; o.ty3 = _pOut.y;
+      o.minY = Math.min(o.ty0, o.ty1) - 2;
+      o.maxY = Math.max(o.ty2, o.ty3) + 2;
+      if (camTilt > 0.03) {
+        project3D(o.x - o.hw, o.y - o.hd, 0, _pOut); o.bx0 = _pOut.x; o.by0 = _pOut.y;
+        project3D(o.x + o.hw, o.y - o.hd, 0, _pOut); o.bx1 = _pOut.x; o.by1 = _pOut.y;
+        project3D(o.x + o.hw, o.y + o.hd, 0, _pOut); o.bx2 = _pOut.x; o.by2 = _pOut.y;
+        project3D(o.x - o.hw, o.y + o.hd, 0, _pOut); o.bx3 = _pOut.x; o.by3 = _pOut.y;
+        o.maxY = Math.max(o.maxY, Math.max(o.by2, o.by3)) + 2;
+      }
+    }
+  }
+
+  for (i = 0; i < MAX_SHARDS; i++) {
+    s = shards[i];
+    if (!s.active) continue;
+    pushDraw(DRAW_SHARD, s, project3D(s.x, s.y, 6 * camTilt, _pOut).depth);
+    var bob = FM.sin(s.phase) * 3.0;
+    project3D(s.x, s.y, (6 + bob) * camTilt, _pOut);
+    s.px = _pOut.x; s.py = _pOut.y;
+    s.pr = Math.max(3, Math.round(6 * _pOut.scale));
+    s.minY = s.py - s.pr - 2;
+    s.maxY = s.py + s.pr + 2;
+  }
+
+  for (i = 0; i < MAX_BOLTS; i++) {
+    b = bolts[i];
+    if (!b.active) continue;
+    pushDraw(DRAW_BOLT, b, project3D(b.x, b.y, b.z * camTilt, _pOut).depth);
+    project3D(b.x, b.y, b.z * camTilt, _pOut);
+    b.px = _pOut.x; b.py = _pOut.y;
+    b.pr = Math.max(2, Math.round((b.isEnemy ? 3.5 : 3.0) * _pOut.scale));
+    b.minY = b.py - b.pr - 2;
+    b.maxY = b.py + b.pr + 2;
+  }
+
+  sortDrawItems(drawCount);
+
+  var pt;
+  for (i = 0; i < MAX_FX; i++) {
+    pt = fxPool[i];
+    if (!pt.active) continue;
+    project3D(pt.x, pt.y, pt.z * camTilt, _pOut);
+    pt.px = _pOut.x; pt.py = _pOut.y;
+    pt.pr = Math.max(1, Math.round(2.5 * _pOut.scale * pt.life));
+  }
+}
+
+function drawCanyonDeckSlice(theme) {
+  if (_deck.maxY < curSliceY || _deck.minY >= curSliceY + curSliceH) return;
+
+  if (camTilt > 0.02) {
+    if (camYaw * camTilt > 0.005) {
+      fillQuad(_deck.t0x, _deck.t0y, _deck.t3x, _deck.t3y, _deck.b3x, _deck.b3y, _deck.b0x, _deck.b0y, theme.deckSide);
+    } else if (camYaw * camTilt < -0.005) {
+      fillQuad(_deck.t1x, _deck.t1y, _deck.t2x, _deck.t2y, _deck.b2x, _deck.b2y, _deck.b1x, _deck.b1y, theme.deckSide);
+    }
+    fillQuad(_deck.t3x, _deck.t3y, _deck.t2x, _deck.t2y, _deck.b2x, _deck.b2y, _deck.b3x, _deck.b3y, theme.deckEdge);
+  }
+
+  fillQuad(_deck.t0x, _deck.t0y, _deck.t1x, _deck.t1y, _deck.t2x, _deck.t2y, _deck.t3x, _deck.t3y, theme.deck);
+
+  var i, ln;
+  for (i = 0; i < _deck.hCount; i++) {
+    ln = _ghLines[i];
+    gDrawLine(ln.x0, ln.y0, ln.x1, ln.y1, theme.grid);
+  }
+  for (i = 0; i < _deck.vCount; i++) {
+    ln = _gvLines[i];
+    gDrawLine(ln.x0, ln.y0, ln.x1, ln.y1, theme.grid);
+  }
+
+  var railC = warpTimer > 0 ? C_SHIP_WARP : theme.rail;
+  gDrawLine(_deck.t0x, _deck.t0y, _deck.t3x, _deck.t3y, railC);
+  gDrawLine(_deck.t1x, _deck.t1y, _deck.t2x, _deck.t2y, railC);
+}
+
+function draw3DBoxSlice(o, topC, frontC, sideC) {
+  if (o.maxY < curSliceY || o.minY >= curSliceY + curSliceH) return;
+
+  if (camTilt <= 0.03) {
+    fillQuad(o.tx0, o.ty0, o.tx1, o.ty1, o.tx2, o.ty2, o.tx3, o.ty3, topC);
+    strokeQuad(o.tx0, o.ty0, o.tx1, o.ty1, o.tx2, o.ty2, o.tx3, o.ty3, sideC);
+    return;
+  }
+
+  if (o.x >= 0) {
+    fillQuad(o.tx0, o.ty0, o.tx3, o.ty3, o.bx3, o.by3, o.bx0, o.by0, sideC);
+  } else {
+    fillQuad(o.tx1, o.ty1, o.tx2, o.ty2, o.bx2, o.by2, o.bx1, o.by1, sideC);
+  }
+  fillQuad(o.tx3, o.ty3, o.tx2, o.ty2, o.bx2, o.by2, o.bx3, o.by3, frontC);
+  fillQuad(o.tx0, o.ty0, o.tx1, o.ty1, o.tx2, o.ty2, o.tx3, o.ty3, topC);
+  strokeQuad(o.tx0, o.ty0, o.tx1, o.ty1, o.tx2, o.ty2, o.tx3, o.ty3, sideC);
+}
+
+function drawDroneSlice(o) {
+  if (o.maxY < curSliceY || o.minY >= curSliceY + curSliceH) return;
+  var r = o.pr;
+  if (o.flash > 0) {
+    gFillCircle(o.px, o.py, r, C_WHITE);
+  } else if (camTilt <= 0.03) {
+    gFillCircle(o.px, o.py, r, C_DRONE);
+    gFillCircle(o.px, o.py, Math.max(2, (r * 0.45) | 0), C_DRONE_EYE);
+  } else {
+    gFillCircle(o.px, o.py, r, C_DRONE_DARK);
+    gFillCircle(o.px - r * 0.1, o.py - r * 0.1, Math.max(2, (r * 0.82) | 0), C_DRONE);
+    gFillCircle(o.px - r * 0.25, o.py - r * 0.25, Math.max(1, (r * 0.35) | 0), C_DRONE_HI);
+    gFillCircle(o.px, o.py + r * 0.15, Math.max(1, (r * 0.28) | 0), C_DRONE_EYE);
+  }
+}
+
+function drawShardSlice(s) {
+  if (s.maxY < curSliceY || s.minY >= curSliceY + curSliceH) return;
+  var r = s.pr;
+  if (s.kind === 1) {
+    gFillCircle(s.px, s.py, r, C_SHIELD_ORB);
+    gFillCircle(s.px - r * 0.25, s.py - r * 0.25, Math.max(1, (r * 0.4) | 0), C_WHITE);
+  } else {
+    fillQuad(s.px, s.py - r, s.px + r * 0.8, s.py, s.px, s.py + r, s.px - r * 0.8, s.py, C_SHARD_GOLD);
+    gFillCircle(s.px, s.py - r * 0.2, Math.max(1, (r * 0.28) | 0), C_SHARD_HI);
+  }
+}
+
+function drawBoltSlice(b) {
+  if (b.maxY < curSliceY || b.minY >= curSliceY + curSliceH) return;
+  var r = b.pr;
+  if (b.isEnemy) {
+    gFillCircle(b.px, b.py, r, C_SPARK);
+    gFillCircle(b.px, b.py, Math.max(1, r - 1), C_SHARD_GOLD);
+  } else {
+    gFillCircle(b.px, b.py, r + 1, C_BOLT);
+    gFillCircle(b.px, b.py, Math.max(1, r - 1), C_BOLT_CORE);
+  }
+}
+
+function drawSkiffSlice(now) {
+  if (skiff.invuln > 0 && (((now / 80) | 0) & 1) === 1) return;
+  var k = _skiffScr;
+  if (k.maxY < curSliceY || k.minY >= curSliceY + curSliceH) return;
 
   var bodyC = (warpTimer > 0) ? C_SHIP_WARP : C_SHIP_BODY;
   var wingC = (warpTimer > 0) ? C_SHARD_GOLD : C_SHIP_WING;
 
-  // Thruster exhaust flame
-  var flame = 5 + (((now / 50) | 0) & 1) * 4;
-  project3D(skiff.x, skiff.y + 8 + flame, lz, _t1);
-  gDrawLine(_t0.x, _t0.y, _t1.x, _t1.y, C_BOLT);
-  gFillCircle(_t0.x, _t0.y + 2, 2, C_SHARD_GOLD);
+  gDrawLine(k.tx, k.ty, k.fx, k.fy, C_BOLT);
+  gFillCircle(k.tx, k.ty + 2, 2, C_SHARD_GOLD);
 
-  // Wings & Nose hull
-  fillTri(_pOut.x, _pOut.y, _p2.x, _p2.y, _t0.x, _t0.y, wingC);
-  fillTri(_pOut.x, _pOut.y, _p3.x, _p3.y, _t0.x, _t0.y, C_SHIP_SHD);
-  fillTri(_pOut.x, _pOut.y, (_p2.x + _t0.x) * 0.5, (_p2.y + _t0.y) * 0.5, (_p3.x + _t0.x) * 0.5, (_p3.y + _t0.y) * 0.5, bodyC);
+  fillTri(k.nx, k.ny, k.lx, k.ly, k.tx, k.ty, wingC);
+  fillTri(k.nx, k.ny, k.rx, k.ry, k.tx, k.ty, C_SHIP_SHD);
+  fillTri(k.nx, k.ny, k.mxL, k.myL, k.mxR, k.myR, bodyC);
 
-  // Cockpit canopy
-  gFillCircle((_pOut.x + _t0.x) * 0.5, (_pOut.y + _t0.y) * 0.5, Math.max(2, Math.round(2.5 * _pOut.scale)), C_SHIP_COCK);
+  gFillCircle(k.cx, k.cy, k.cr, C_SHIP_COCK);
 
-  // Protective Shield Bubble
   if (hasShieldBubble || warpTimer > 0) {
-    var sr = Math.max(10, Math.round(14 * _pOut.scale));
-    gDrawRoundRect(_t0.x - sr, _t0.y - sr - 2, sr * 2, sr * 2, sr, warpTimer > 0 ? C_SHIP_WARP : C_SHIELD_ORB);
+    var sr = k.sr;
+    gDrawRoundRect(k.tx - sr, k.ty - sr - 2, sr * 2, sr * 2, sr, warpTimer > 0 ? C_SHIP_WARP : C_SHIELD_ORB);
   }
-}
-
-function drawFloorShadow(wx, wy, rad) {
-  if (camTilt <= 0.03) return;
-  project3D(wx, wy, 0, _pOut);
-  var r = rad * _pOut.scale;
-  fillEllipse(_pOut.x, _pOut.y, r, r * lerp(1, 0.52, camTilt), C_SHADOW);
 }
 
 function drawHUD(now) {
-  gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
-  gDrawLine(0, HUD_H - 1, SCREEN_W, HUD_H - 1, C_HUD_BDR);
+  if (curSliceY < HUD_H) {
+    gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
+    gDrawFastHLine(0, HUD_H - 1, SCREEN_W, C_HUD_BDR);
 
-  gFillRoundRect(4, 3, 20, 16, 4, C_HUD_BDR);
-  gDrawText("X", 11, 7, C_WHITE, C_HUD_BDR, 1);
+    gFillRoundRect(4, 3, 20, 16, 4, C_HUD_BDR);
+    gDrawText("X", 11, 7, C_WHITE, C_HUD_BDR, 1);
 
-  gFillRoundRect(27, 3, 24, 16, 4, is3DMode ? C_SHIP_WING : C_HUD_BDR);
-  gDrawText(is3DMode ? "3D" : "2D", 33, 7, C_WHITE, is3DMode ? C_SHIP_WING : C_HUD_BDR, 1);
+    gFillRoundRect(27, 3, 24, 16, 4, is3DMode ? C_SHIP_WING : C_HUD_BDR);
+    gDrawText(is3DMode ? "3D" : "2D", 33, 7, C_WHITE, is3DMode ? C_SHIP_WING : C_HUD_BDR, 1);
 
-  gFillRoundRect(54, 3, 18, 16, 4, autoFire ? C_SHIELD_ORB : C_HUD_BDR);
-  gDrawText("A", 60, 7, autoFire ? C_BLACK : C_WHITE, autoFire ? C_SHIELD_ORB : C_HUD_BDR, 1);
+    gFillRoundRect(54, 3, 18, 16, 4, autoFire ? C_SHIELD_ORB : C_HUD_BDR);
+    gDrawText("A", 60, 7, autoFire ? C_BLACK : C_WHITE, autoFire ? C_SHIELD_ORB : C_HUD_BDR, 1);
 
-  gFillRoundRect(75, 3, 16, 16, 4, showTouchDebug ? C_DRONE : C_HUD_BDR);
-  gDrawText("?", 80, 7, C_WHITE, showTouchDebug ? C_DRONE : C_HUD_BDR, 1);
+    gFillRoundRect(75, 3, 16, 16, 4, showTouchDebug ? C_DRONE : C_HUD_BDR);
+    gDrawText("?", 80, 7, C_WHITE, showTouchDebug ? C_DRONE : C_HUD_BDR, 1);
 
-  // Hull hearts
-  var i;
-  for (i = 0; i < 3; i++) {
-    gFillCircle(99 + i * 10, 10, 3, i < hulls ? C_RED_HEART : C_HUD_BDR);
+    var i;
+    var hStep = (SCREEN_W < 280) ? 8 : 10;
+    for (i = 0; i < 3; i++) {
+      gFillCircle(97 + i * hStep, 10, 3, i < hulls ? C_RED_HEART : C_HUD_BDR);
+    }
+
+    var wX = (SCREEN_W < 280) ? 121 : 130;
+    var wTxt = (SCREEN_W < 280) ? (shardsInSector + "/10") : ("W:" + shardsInSector + "/10");
+    gDrawText(wTxt, wX, 7, C_SHARD_GOLD, C_HUD_BG, 1);
+
+    var scTxt = "S:" + score + " B:" + bestScore;
+    gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 5, 7, C_WHITE, C_HUD_BG, 1);
   }
 
-  // Warp Shards & Score
-  gDrawText("W:" + shardsInSector + "/10", 130, 7, C_SHARD_GOLD, C_HUD_BG, 1);
-  var scTxt = "S:" + score + " B:" + bestScore;
-  gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 5, 7, C_WHITE, C_HUD_BG, 1);
-
-  // Bottom-right manual FIRE button
-  if (gameState === STATE_PLAY) {
+  if (gameState === STATE_PLAY && curSliceY + curSliceH > SCREEN_H - 28) {
     var fbX = SCREEN_W - 56;
     var fbY = SCREEN_H - 26;
     gFillRoundRect(fbX, fbY, 50, 20, 6, C_SHIP_WING);
@@ -1398,8 +1644,10 @@ function drawHoldIndicator(now) {
   var elapsed = now - holdStartTime;
   if (elapsed < 350) return;
 
-  var progress = Math.min(1, elapsed / HOLD_DURATION);
   var r = 18;
+  if (holdY + r < curSliceY || holdY - r >= curSliceY + curSliceH) return;
+
+  var progress = Math.min(1, elapsed / HOLD_DURATION);
   var segs = 12;
   var step = 6.2831853 / segs;
   var activeSegs = Math.floor(segs * progress);
@@ -1415,86 +1663,44 @@ function drawHoldIndicator(now) {
   }
 }
 
-function drawScene(now) {
-  var theme = SECTOR_THEMES[(sector - 1) % SECTOR_THEMES.length];
-  beginFrame(theme.sky);
+function renderSceneSlice(now, theme) {
+  drawCanyonDeckSlice(theme);
 
-  if (isHolding && !holdTriggered && (now - holdStartTime >= HOLD_DURATION)) {
-    holdTriggered = true;
-    isHolding = false;
-    toggle3DMode(now);
-  }
-
-  // 1. Canyon Deck (2D flat track / 3D floating slab)
-  drawCanyonDeck(theme);
-
-  // 2. Floor Shadows in 3D mode
-  var i, o, s, b;
+  var i, sh, it, o;
   if (camTilt > 0.03) {
-    drawFloorShadow(skiff.x, skiff.y, 10);
-    for (i = 0; i < MAX_OBS; i++) {
-      o = obstacles[i];
-      if (o.active && o.type === 2) drawFloorShadow(o.x, o.y, 8);
-    }
-    for (i = 0; i < MAX_SHARDS; i++) {
-      s = shards[i];
-      if (s.active) drawFloorShadow(s.x, s.y, 5);
+    for (i = 0; i < _shadowCount; i++) {
+      sh = _shadowPool[i];
+      fillEllipseFast(sh.x, sh.y, sh.rx, sh.ry, C_SHADOW);
     }
   }
 
-  // 3. Collect & depth-sort all entities
-  drawCount = 0;
-  pushDraw(DRAW_SKIFF, skiff, project3D(skiff.x, skiff.y, skiff.z * camTilt, _pOut).depth);
-
-  for (i = 0; i < MAX_OBS; i++) {
-    o = obstacles[i];
-    if (o.active) {
-      pushDraw(DRAW_OBS, o, project3D(o.x, o.y, (o.z + o.hz * 0.5) * camTilt, _pOut).depth);
-    }
-  }
-  for (i = 0; i < MAX_SHARDS; i++) {
-    s = shards[i];
-    if (s.active) pushDraw(DRAW_SHARD, s, project3D(s.x, s.y, 6 * camTilt, _pOut).depth);
-  }
-  for (i = 0; i < MAX_BOLTS; i++) {
-    b = bolts[i];
-    if (b.active) pushDraw(DRAW_BOLT, b, project3D(b.x, b.y, b.z * camTilt, _pOut).depth);
-  }
-
-  sortDrawItems(drawCount);
-
-  var it;
   for (i = 0; i < drawCount; i++) {
     it = drawItems[i];
     if (it.kind === DRAW_SKIFF) {
-      drawSkiffEntity(now);
+      drawSkiffSlice(now);
     } else if (it.kind === DRAW_SHARD) {
-      drawShardEntity(it.ref);
+      drawShardSlice(it.ref);
     } else if (it.kind === DRAW_BOLT) {
-      drawBoltEntity(it.ref);
+      drawBoltSlice(it.ref);
     } else {
       o = it.ref;
       if (o.type === 0) {
-        draw3DBox(o.x, o.y, o.hw, o.hd, o.hz, theme.pillarTop, theme.pillarFront, theme.pillarSide);
+        draw3DBoxSlice(o, theme.pillarTop, theme.pillarFront, theme.pillarSide);
       } else if (o.type === 1) {
-        draw3DBox(o.x, o.y, o.hw, o.hd, o.hz,
+        draw3DBoxSlice(o,
           o.flash > 0 ? C_WHITE : C_CRYS_TOP,
           o.flash > 0 ? C_WHITE : C_CRYS_FRONT,
           C_CRYS_SIDE);
       } else {
-        drawDroneEntity(o);
+        drawDroneSlice(o);
       }
     }
   }
 
-  // 4. Particles & Popups
-  var pt, pp, pr;
+  var pt, pp;
   for (i = 0; i < MAX_FX; i++) {
     pt = fxPool[i];
-    if (!pt.active) continue;
-    project3D(pt.x, pt.y, pt.z * camTilt, _pOut);
-    pr = Math.max(1, Math.round(2.5 * _pOut.scale * pt.life));
-    gFillCircle(_pOut.x, _pOut.y, pr, pt.color);
+    if (pt.active) gFillCircle(pt.px, pt.py, pt.pr, pt.color);
   }
   for (i = 0; i < popups.length; i++) {
     pp = popups[i];
@@ -1507,31 +1713,39 @@ function drawScene(now) {
     var tw = Math.min(SCREEN_W - 20, 232);
     var tx = (SCREEN_W - tw) >> 1;
     var ty = (SCREEN_H - 102) >> 1;
-    gFillRoundRect(tx, ty, tw, 102, 10, C_HUD_BG);
-    gDrawRoundRect(tx, ty, tw, 102, 10, C_SHIP_COCK);
-    gDrawText("STAR SKIFF: VOID RIFT", tx + ((tw - 168) >> 1), ty + 10, C_SHIP_COCK, C_HUD_BG, 2);
-    gDrawText("2490: Sky Vaults are collapsing!", tx + 16, ty + 32, C_WHITE, C_HUD_BG, 1);
-    gDrawText("Grab 10 Shards to Warp Sectors.", tx + 16, ty + 45, C_SHARD_GOLD, C_HUD_BG, 1);
-    gDrawText("Hold or Press 0 for 3D anytime!", tx + 16, ty + 58, C_SHIP_WING, C_HUD_BG, 1);
-    gDrawText("Tap or Press 5 to Launch", tx + ((tw - 144) >> 1), ty + 73, C_SHIELD_ORB, C_HUD_BG, 1);
-    gDrawText(touchModeLabel, tx + 10, ty + 88, C_HUD_BDR, C_HUD_BG, 1);
+    if (ty + 102 > curSliceY && ty < curSliceY + curSliceH) {
+      gFillRoundRect(tx, ty, tw, 102, 10, C_HUD_BG);
+      gDrawRoundRect(tx, ty, tw, 102, 10, C_SHIP_COCK);
+      gDrawText("STAR SKIFF: VOID RIFT", tx + ((tw - 168) >> 1), ty + 10, C_SHIP_COCK, C_HUD_BG, 2);
+      gDrawText("2490: Sky Vaults are collapsing!", tx + 16, ty + 32, C_WHITE, C_HUD_BG, 1);
+      gDrawText("Grab 10 Shards to Warp Sectors.", tx + 16, ty + 45, C_SHARD_GOLD, C_HUD_BG, 1);
+      gDrawText("Hold or Press 0 for 3D anytime!", tx + 16, ty + 58, C_SHIP_WING, C_HUD_BG, 1);
+      gDrawText("Tap or Press 5 to Launch", tx + ((tw - 144) >> 1), ty + 73, C_SHIELD_ORB, C_HUD_BG, 1);
+      gDrawText(touchModeLabel, tx + 10, ty + 88, C_HUD_BDR, C_HUD_BG, 1);
+    }
   } else if (isPaused && gameState === STATE_PLAY) {
     var pw = 110;
     var pxx = (SCREEN_W - pw) >> 1;
     var pyy = (SCREEN_H - 34) >> 1;
-    gFillRoundRect(pxx, pyy, pw, 34, 8, C_HUD_BG);
-    gDrawRoundRect(pxx, pyy, pw, 34, 8, C_WHITE);
-    gDrawText("PAUSED", pxx + 30, pyy + 10, C_WHITE, C_HUD_BG, 2);
+    if (pyy + 34 > curSliceY && pyy < curSliceY + curSliceH) {
+      gFillRoundRect(pxx, pyy, pw, 34, 8, C_HUD_BG);
+      gDrawRoundRect(pxx, pyy, pw, 34, 8, C_WHITE);
+      gDrawText("PAUSED", pxx + 30, pyy + 10, C_WHITE, C_HUD_BG, 2);
+    }
   } else if (gameState === STATE_GAME_OVER) {
     var gw = Math.min(SCREEN_W - 24, 214);
     var gx2 = (SCREEN_W - gw) >> 1;
     var gy2 = (SCREEN_H - 72) >> 1;
-    gFillRoundRect(gx2, gy2, gw, 72, 10, C_HUD_BG);
-    gDrawRoundRect(gx2, gy2, gw, 72, 10, C_RED_HEART);
-    gDrawText("SKIFF LOST - SECTOR " + sector, gx2 + ((gw - 126) >> 1), gy2 + 12, C_RED_HEART, C_HUD_BG, 1);
-    gDrawText("SCORE: " + score + "  BEST: " + bestScore, gx2 + ((gw - 126) >> 1), gy2 + 26, C_WHITE, C_HUD_BG, 1);
-    gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 42, 96, 22, 6, C_SHIP_WING);
-    gDrawText("PLAY AGAIN", gx2 + ((gw - 60) >> 1), gy2 + 49, C_WHITE, C_SHIP_WING, 1);
+    if (gy2 + 72 > curSliceY && gy2 < curSliceY + curSliceH) {
+      var l1 = "SKIFF LOST - SECTOR " + sector;
+      var l2 = "SCORE: " + score + "  BEST: " + bestScore;
+      gFillRoundRect(gx2, gy2, gw, 72, 10, C_HUD_BG);
+      gDrawRoundRect(gx2, gy2, gw, 72, 10, C_RED_HEART);
+      gDrawText(l1, gx2 + Math.max(6, ((gw - l1.length * 6) >> 1)), gy2 + 12, C_RED_HEART, C_HUD_BG, 1);
+      gDrawText(l2, gx2 + Math.max(6, ((gw - l2.length * 6) >> 1)), gy2 + 26, C_WHITE, C_HUD_BG, 1);
+      gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 42, 96, 22, 6, C_SHIP_WING);
+      gDrawText("PLAY AGAIN", gx2 + ((gw - 60) >> 1), gy2 + 49, C_WHITE, C_SHIP_WING, 1);
+    }
   }
 
   if (showTouchDebug) {
@@ -1543,7 +1757,33 @@ function drawScene(now) {
   }
 
   drawHoldIndicator(now);
-  endFrame();
+}
+
+function drawScene(now) {
+  var theme = SECTOR_THEMES[(sector - 1) % SECTOR_THEMES.length];
+
+  if (isHolding && !holdTriggered && (now - holdStartTime >= HOLD_DURATION)) {
+    holdTriggered = true;
+    isHolding = false;
+    toggle3DMode(now);
+  }
+
+  prepareSceneFrame(now);
+
+  if (renderMode === "sprite") {
+    for (curSliceY = 0; curSliceY < SCREEN_H; curSliceY += SLICE_H) {
+      curSliceH = Math.min(SLICE_H, SCREEN_H - curSliceY);
+      beginFrame(theme.sky);
+      renderSceneSlice(now, theme);
+      endFrame(curSliceY);
+    }
+  } else {
+    curSliceY = 0;
+    curSliceH = SCREEN_H;
+    beginFrame(theme.sky);
+    renderSceneSlice(now, theme);
+    endFrame(0);
+  }
 }
 
 /* ---------------------------------------------------------
@@ -1578,7 +1818,6 @@ function handleInput(now, dt) {
       prevTouchX = tx;
       prevTouchY = ty;
 
-      // Top HUD buttons (always accessible)
       if (ty <= HUD_H + 4) {
         if (tx <= 26) { shouldExit = true; return; }
         if (tx <= 52) { toggle3DMode(now); return; }
@@ -1596,7 +1835,6 @@ function handleInput(now, dt) {
         return;
       }
 
-      // Bottom-right manual FIRE button
       if (gameState === STATE_PLAY && tx >= SCREEN_W - 60 && ty >= SCREEN_H - 30) {
         firePlayerVolley();
         return;
@@ -1641,28 +1879,29 @@ function handleInput(now, dt) {
 
   var key = halReadKey();
   if (key) {
-    if (key === "q" || key === "Q" || key === "Escape" || key === "ESC") {
+    var low = key.toLowerCase();
+    if (low === "q" || low === "escape" || low === "esc" || key === "\x1b") {
       shouldExit = true; return;
     }
-    if (key === "0" || key === "m" || key === "M") {
+    if (key === "0" || low === "m") {
       toggle3DMode(now); return;
     }
-    if (key === "f" || key === "F") {
+    if (low === "f") {
       autoFire = !autoFire; return;
     }
-    if (key === "i" || key === "I") {
+    if (low === "i") {
       showTouchDebug = !showTouchDebug; return;
     }
-    if (key === "p" || key === "P") {
+    if (low === "p") {
       if (gameState === STATE_PLAY) isPaused = !isPaused;
       return;
     }
 
     var kdx = 0, kdy = 0;
-    if (key === "2" || key === "w" || key === "W" || key === "UP" || key === "ArrowUp") kdy = -1;
-    else if (key === "8" || key === "s" || key === "S" || key === "DOWN" || key === "ArrowDown") kdy = 1;
-    else if (key === "4" || key === "a" || key === "A" || key === "LEFT" || key === "ArrowLeft") kdx = -1;
-    else if (key === "6" || key === "d" || key === "D" || key === "RIGHT" || key === "ArrowRight") kdx = 1;
+    if (key === "2" || low === "w" || low === "up" || low === "arrowup" || low === "key_up") kdy = -1;
+    else if (key === "8" || low === "s" || low === "down" || low === "arrowdown" || low === "key_down") kdy = 1;
+    else if (key === "4" || low === "a" || low === "left" || low === "arrowleft" || low === "key_left") kdx = -1;
+    else if (key === "6" || low === "d" || low === "right" || low === "arrowright" || low === "key_right") kdx = 1;
 
     if (kdx !== 0 || kdy !== 0) {
       if (gameState === STATE_TITLE) startNewGame(now);
@@ -1672,11 +1911,11 @@ function handleInput(now, dt) {
       return;
     }
 
-    if (key === "5" || key === "Enter" || key === "\n" || key === "\r" || key === " " || key === "*") {
+    if (key === "5" || low === "enter" || low === "return" || low === "space" || key === "\n" || key === "\r" || key === " " || key === "*") {
       if (gameState === STATE_TITLE || gameState === STATE_GAME_OVER) startNewGame(now);
       else if (isPaused) isPaused = false;
       else firePlayerVolley();
-    } else if (key === "r" || key === "R" || key === "#") {
+    } else if (low === "r" || key === "#") {
       startNewGame(now);
     }
   }
@@ -1692,7 +1931,7 @@ function main() {
   initDoubleBuffer();
 
   var prevTime = nowMs();
-  var now, dt;
+  var now, dt, frameTime;
 
   while (!shouldExit) {
     now = nowMs();
@@ -1707,10 +1946,14 @@ function main() {
     updateSimulation(dt, now);
     drawScene(now);
 
-    System.delay(16);
+    frameTime = nowMs() - now;
+    System.delay((frameTime >= 0 && frameTime < 16) ? (16 - frameTime) : 1);
   }
 
   releaseDoubleBuffer();
+  if (typeof System !== "undefined" && typeof System.exit === "function") {
+    System.exit();
+  }
 }
 
 main();
