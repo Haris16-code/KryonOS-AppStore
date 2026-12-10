@@ -2,7 +2,7 @@
   "name": "Neon Tetris",
   "packageName": "com.shifat100.neontetris",
   "version": "1.2.0",
-  "metaUrl": "",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/tetris/app.json",
   "author": "shifat100",
   "description": "Modern neon Tetris with smooth 2D/3D well perspective, vector icons, ghost piece, and multi-input support.",
   "type": "Game",

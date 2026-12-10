@@ -91,12 +91,12 @@
       "app_sha256": "0e44fa2d224bec2acc8cd3d7c3bd9fcce061a02b98be3cea63a1c4f265c9d375",
       "api": 1
     },
-    "Tetris": {
+    "Neon Tetris": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/tetris/app.json",
-      "meta_sha256": "943e10b6b6de07abb2d5732dfd76950762dc79b61c848f6f97b9db4c737f45b3",
+      "meta_sha256": "8a175951ccb2133d1988b3225496f50054f7ab2f63a640c7dffa229099a3febb",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/tetris/main.js",
       "app_sha256": "f24a36ae3d6626d83d06006223b11ad855fc4d1bbe3b78f9ab24d660211315a6",
-      "api": 1
+      "api": 2
     },
     "Tictactoe": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/tictactoe/app.json",
