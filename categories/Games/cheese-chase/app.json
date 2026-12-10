@@ -1,12 +1,13 @@
 {
   "name": "Cheese Chase",
   "packageName": "com.shifat100.cheesechase",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/cheese-chase/app.json",
-  "api": 1,
+  "api": 2,
+  "main": "main.js",
   "author": "Shifat100",
   "type": "Game",
   "category": "Games",
   "description": "Tom & Jerry style kitchen maze chase: collect Swiss cheese, dodge mousetraps, slip through mouse holes, and bonk cats with spicy peppers.",
-  "changelog": "Initial KryonOS release"
+  "changelog": "Fixed System.getTouch priority, added sliced sprite rendering (SLICE_H=30), native fillTriangle/drawFastHLine, Keyboard.getEvent & Trackball.getDelta support, dynamic frame pacing, and vector D-pad icons."
 }
