@@ -11,6 +11,7 @@ var GLOBAL_OBJ = (function () { return this; })();
 
 var SCREEN_W = 320;
 var SCREEN_H = 240;
+var SLICE_H = 30;
 
 /* ---------------------------------------------------------
    1. RUNTIME & HAL AUTO-DISCOVERY ADAPTER
@@ -290,27 +291,44 @@ function halReadTouch(now) {
 }
 
 function halReadKey() {
-  var k = null;
+  var ev = null;
   if (typeof Keyboard !== "undefined") {
-    if (typeof Keyboard.read === "function") k = Keyboard.read();
-    else if (typeof Keyboard.getKey === "function") k = Keyboard.getKey();
+    if (typeof Keyboard.getEvent === "function") {
+      ev = Keyboard.getEvent();
+      if (!ev) return "";
+      if (typeof ev === "object") {
+        if (ev.char && ev.char.length === 1) {
+          var cc = ev.char.charCodeAt(0);
+          if (cc >= 32 && cc < 127) return ev.char;
+        }
+        if (ev.name) return String(ev.name);
+        if (ev.char && ev.char.length > 0 && ev.char.charCodeAt(0) > 0) return String(ev.char);
+        if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
+        return "";
+      }
+      return String(ev);
+    }
+    if (typeof Keyboard.read === "function") ev = Keyboard.read();
+    else if (typeof Keyboard.getKey === "function") ev = Keyboard.getKey();
     else if (typeof Keyboard.available === "function" && Keyboard.available()) {
-      k = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
+      ev = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
     }
   } else if (typeof System !== "undefined" && typeof System.getKey === "function") {
-    k = System.getKey();
+    ev = System.getKey();
   }
-  if (!k) return "";
-  if (typeof k === "object") {
-    if (k.key) return String(k.key);
-    if (k.char) return String(k.char);
-    if (typeof k.code === "number" && k.code > 0) return String.fromCharCode(k.code);
+  if (!ev) return "";
+  if (typeof ev === "object") {
+    if (ev.name) return String(ev.name);
+    if (ev.key) return String(ev.key);
+    if (ev.char) return String(ev.char);
+    if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
     return "";
   }
-  return String(k);
+  return String(ev);
 }
 
 var _tbState = { dx: 0, dy: 0, click: false };
+var _tbClickWasDown = false;
 
 function halReadTrackball() {
   _tbState.dx = 0;
@@ -318,27 +336,45 @@ function halReadTrackball() {
   _tbState.click = false;
   if (typeof Trackball === "undefined") return _tbState;
 
-  var r = null;
-  if (typeof Trackball.read === "function") r = Trackball.read();
-  else if (typeof Trackball.get === "function") r = Trackball.get();
-  else if (typeof Trackball.poll === "function") r = Trackball.poll();
+  var rawClick = false;
 
-  if (r) {
-    if (r.up) _tbState.dy = -1;
-    else if (r.down) _tbState.dy = 1;
-    else if (typeof r.dy === "number") _tbState.dy = r.dy;
+  if (typeof Trackball.getDelta === "function") {
+    var d = Trackball.getDelta();
+    if (d) {
+      if (typeof d.dx === "number") _tbState.dx = d.dx;
+      if (typeof d.dy === "number") _tbState.dy = d.dy;
+    }
+    if (typeof Trackball.isClicked === "function") {
+      rawClick = !!Trackball.isClicked();
+    }
+  } else {
+    var r = null;
+    if (typeof Trackball.read === "function") r = Trackball.read();
+    else if (typeof Trackball.get === "function") r = Trackball.get();
+    else if (typeof Trackball.poll === "function") r = Trackball.poll();
 
-    if (r.left) _tbState.dx = -1;
-    else if (r.right) _tbState.dx = 1;
-    else if (typeof r.dx === "number") _tbState.dx = r.dx;
+    if (r) {
+      if (r.up) _tbState.dy = -1;
+      else if (r.down) _tbState.dy = 1;
+      else if (typeof r.dy === "number") _tbState.dy = r.dy;
 
-    _tbState.click = !!(r.click || r.enter || r.pressed);
+      if (r.left) _tbState.dx = -1;
+      else if (r.right) _tbState.dx = 1;
+      else if (typeof r.dx === "number") _tbState.dx = r.dx;
+
+      rawClick = !!(r.click || r.enter || r.pressed);
+    }
   }
+
+  if (rawClick && !_tbClickWasDown) {
+    _tbState.click = true;
+  }
+  _tbClickWasDown = rawClick;
   return _tbState;
 }
 
 /* ---------------------------------------------------------
-   2. MATH, COLORS & DOUBLE-BUFFER GRAPHICS (RGB565)
+   2. MATH, COLORS & SLICED DOUBLE-BUFFER GRAPHICS (RGB565)
    --------------------------------------------------------- */
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -401,7 +437,6 @@ var C_BANANA_DK  = rgb565(172, 124, 18);
 var C_FISH_GOLD  = rgb565(255, 198, 38);
 var C_MILK       = rgb565(238, 248, 255);
 var C_HEART      = rgb565(238, 54, 68);
-var C_PINK       = rgb565(248, 112, 176);
 var C_GOLD       = rgb565(255, 212, 46);
 var C_CYAN       = rgb565(90, 226, 255);
 var C_WHITE      = rgb565(255, 255, 255);
@@ -409,19 +444,24 @@ var C_BLACK      = rgb565(18, 18, 18);
 var C_RING_BG    = rgb565(190, 210, 255);
 
 var renderMode = "direct";
+var curSliceY = 0;
+var curSliceH = 240;
 
 function initDoubleBuffer() {
-  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
-    if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
-      renderMode = "k3d";
-      return;
-    }
-  }
-  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function") {
+  var bufH = Math.min(SLICE_H, SCREEN_H);
+  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function" && typeof G.pushSprite === "function") {
     try {
-      if (G.createSprite(SCREEN_W, SCREEN_H)) {
+      if (G.createSprite(SCREEN_W, bufH)) {
         G.bindSprite(true);
         renderMode = "sprite";
+        return;
+      }
+    } catch (e) {}
+  }
+  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
+    try {
+      if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
+        renderMode = "k3d";
         return;
       }
     } catch (e) {}
@@ -430,10 +470,13 @@ function initDoubleBuffer() {
 }
 
 function releaseDoubleBuffer() {
-  if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
-    Kryon3D.end();
-  } else if (renderMode === "sprite" && typeof G.bindSprite === "function") {
+  if (renderMode === "sprite" && typeof G.bindSprite === "function") {
     G.bindSprite(false);
+    if (typeof G.deleteSprite === "function") {
+      try { G.deleteSprite(); } catch (e) {}
+    }
+  } else if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
+    Kryon3D.end();
   }
 }
 
@@ -442,67 +485,108 @@ function beginFrame(bgColor) {
   else G.fillScreen(bgColor);
 }
 
-function endFrame() {
-  if (renderMode === "k3d") Kryon3D.render(0, 0);
-  else if (renderMode === "sprite" && typeof G.pushSprite === "function") G.pushSprite(0, 0);
+function endFrame(sliceY) {
+  if (renderMode === "sprite") G.pushSprite(0, sliceY | 0);
+  else if (renderMode === "k3d") Kryon3D.render(0, 0);
 }
 
 function gDrawPixel(x, y, c) {
-  x = x | 0; y = y | 0;
-  if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H) return;
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  if (x < 0 || y < 0 || x >= SCREEN_W || y >= curSliceH) return;
   G.drawPixel(x, y, c);
 }
 
+function gDrawFastHLine(x, y, w, c) {
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  w = w | 0;
+  if (y < 0 || y >= curSliceH || w <= 0) return;
+  if (x < 0) { w += x; x = 0; }
+  if (x + w > SCREEN_W) w = SCREEN_W - x;
+  if (w <= 0) return;
+  if (typeof G.drawFastHLine === "function") {
+    G.drawFastHLine(x, y, w, c);
+  } else if (typeof G.fillRect === "function") {
+    G.fillRect(x, y, w, 1, c);
+  } else {
+    G.drawLine(x, y, x + w - 1, y, c);
+  }
+}
+
 function gDrawLine(x0, y0, x1, y1, c) {
-  G.drawLine(x0 | 0, y0 | 0, x1 | 0, y1 | 0, c);
+  var iy0 = y0 | 0;
+  var iy1 = y1 | 0;
+  var minY = iy0 < iy1 ? iy0 : iy1;
+  var maxY = iy0 > iy1 ? iy0 : iy1;
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+  G.drawLine(x0 | 0, iy0 - curSliceY, x1 | 0, iy1 - curSliceY, c);
 }
 
 function gFillRect(x, y, w, h, c) {
   if (w <= 0 || h <= 0) return;
-  G.fillRect(x | 0, y | 0, w | 0, h | 0, c);
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
+  G.fillRect(x | 0, iy - curSliceY, w | 0, ih, c);
 }
 
 function gDrawRect(x, y, w, h, c) {
   x = x | 0; y = y | 0; w = w | 0; h = h | 0;
   if (w <= 0 || h <= 0) return;
+  if (y + h <= curSliceY || y >= curSliceY + curSliceH) return;
   if (typeof G.drawRect === "function") {
-    G.drawRect(x, y, w, h, c);
+    G.drawRect(x, y - curSliceY, w, h, c);
   } else {
-    gDrawLine(x, y, x + w - 1, y, c);
-    gDrawLine(x, y + h - 1, x + w - 1, y + h - 1, c);
+    gDrawFastHLine(x, y, w, c);
+    gDrawFastHLine(x, y + h - 1, w, c);
     gDrawLine(x, y, x, y + h - 1, c);
     gDrawLine(x + w - 1, y, x + w - 1, y + h - 1, c);
   }
 }
 
 function gDrawRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.drawRoundRect === "function") {
-    G.drawRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.drawRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gDrawRect(x, y, w, h, c);
+    gDrawRect(x, iy, w, ih, c);
   }
 }
 
 function gFillRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.fillRoundRect === "function") {
-    G.fillRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.fillRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gFillRect(x, y, w, h, c);
+    gFillRect(x, iy, w, ih, c);
   }
 }
 
 function gFillCircle(x, y, r, c) {
   r = r | 0;
   if (r <= 0) { gDrawPixel(x, y, c); return; }
-  G.fillCircle(x | 0, y | 0, r, c);
+  var iy = y | 0;
+  if (iy + r < curSliceY || iy - r >= curSliceY + curSliceH) return;
+  G.fillCircle(x | 0, iy - curSliceY, r, c);
 }
 
 function gDrawText(txt, x, y, fg, bg, font) {
+  var f = font || 1;
+  var ch = (f === 2) ? 20 : 12;
+  var iy = y | 0;
+  if (iy + ch < curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.setTextColor === "function") {
     if (typeof bg === "number" && bg >= 0) G.setTextColor(fg, bg);
     else G.setTextColor(fg);
   }
-  G.drawString(String(txt), x | 0, y | 0, font || 1);
+  G.drawString(String(txt), x | 0, iy - curSliceY, f);
 }
 
 var _qx = [0, 0, 0, 0];
@@ -519,10 +603,22 @@ function fillQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
     if (_qy[i] < minY) minY = _qy[i];
     if (_qy[i] > maxY) maxY = _qy[i];
   }
-  var yStart = Math.max(0, Math.floor(minY));
-  var yEnd = Math.min(SCREEN_H - 1, Math.ceil(maxY));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
 
-  var y, j, leftX, rightX, ix, yA, yB;
+  if (typeof G.fillTriangle === "function") {
+    var gy0 = (y0 | 0) - curSliceY;
+    var gy1 = (y1 | 0) - curSliceY;
+    var gy2 = (y2 | 0) - curSliceY;
+    var gy3 = (y3 | 0) - curSliceY;
+    G.fillTriangle(x0 | 0, gy0, x1 | 0, gy1, x2 | 0, gy2, color);
+    G.fillTriangle(x0 | 0, gy0, x2 | 0, gy2, x3 | 0, gy3, color);
+    return;
+  }
+
+  var yStart = Math.max(curSliceY, Math.floor(minY));
+  var yEnd = Math.min(curSliceY + curSliceH - 1, Math.ceil(maxY));
+
+  var y, j, leftX, rightX, ix, yA, yB, lx, rx;
   for (y = yStart; y <= yEnd; y++) {
     leftX = 99999;
     rightX = -99999;
@@ -539,34 +635,37 @@ function fillQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
       if (rightX < 0 || leftX >= SCREEN_W) continue;
       if (leftX < 0) leftX = 0;
       if (rightX >= SCREEN_W) rightX = SCREEN_W - 1;
-      gDrawLine(Math.round(leftX), y, Math.round(rightX), y, color);
+      lx = Math.round(leftX);
+      rx = Math.round(rightX);
+      gDrawFastHLine(lx, y, rx - lx + 1, color);
     }
   }
 }
 
 function fillTri(x0, y0, x1, y1, x2, y2, color) {
+  var minY = Math.min(y0, Math.min(y1, y2));
+  var maxY = Math.max(y0, Math.max(y1, y2));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+
+  if (typeof G.fillTriangle === "function") {
+    G.fillTriangle(
+      x0 | 0, (y0 | 0) - curSliceY,
+      x1 | 0, (y1 | 0) - curSliceY,
+      x2 | 0, (y2 | 0) - curSliceY,
+      color
+    );
+    return;
+  }
   fillQuad(x0, y0, x1, y1, x2, y2, x2, y2, color);
 }
 
-function fillEllipse(cx, cy, rx, ry, color) {
-  var iry = Math.round(ry);
-  if (iry <= 0 || rx <= 0) return;
-  var icx = Math.round(cx);
-  var icy = Math.round(cy);
-  var dy, py, norm, sq, dx, x0, x1;
-  for (dy = -iry; dy <= iry; dy++) {
-    py = icy + dy;
-    if (py < 0 || py >= SCREEN_H) continue;
-    norm = dy / iry;
-    sq = 1 - norm * norm;
-    if (sq < 0) sq = 0;
-    dx = Math.round(rx * FM.sqrt(sq));
-    x0 = icx - dx;
-    x1 = icx + dx;
-    if (x1 < 0 || x0 >= SCREEN_W) continue;
-    if (x0 < 0) x0 = 0;
-    if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
-    gDrawLine(x0, py, x1, py, color);
+function drawShadowFast(cx, cy, rx, ry) {
+  if (typeof G.fillEllipse === "function") {
+    var iry = Math.max(2, ry | 0);
+    if (cy + iry < curSliceY || cy - iry >= curSliceY + curSliceH) return;
+    G.fillEllipse(cx | 0, (cy | 0) - curSliceY, Math.max(2, rx | 0), iry, C_SHADOW);
+  } else {
+    gFillCircle(cx, cy, Math.max(2, Math.round(ry * 1.2)), C_SHADOW);
   }
 }
 
@@ -598,7 +697,7 @@ function saveBestScore() {
    4. 2D <-> 3D PERSPECTIVE CAMERA
    --------------------------------------------------------- */
 var HUD_H = 22;
-var is3DMode = true;   // Start in 3D or toggle to 2D anytime!
+var is3DMode = true;
 var camTilt = 1.0;
 var camSway = 0;
 var modeToastText = "";
@@ -610,10 +709,6 @@ function toggle2D3D(now) {
   modeToastUntil = now + 1500;
 }
 
-// Projects world track coords:
-//   wx in [-1.2 .. +1.2] (track interior [-0.88 .. +0.88])
-//   wy in [0.0 .. 1.0] (0=horizon/wagon, 1=bottom/near)
-//   wz = pixels height above ground
 function projectWorld(wx, wy, wz, out) {
   var top2D = HUD_H + 6;
   var top3D = HUD_H + 30;
@@ -623,7 +718,7 @@ function projectWorld(wx, wy, wz, out) {
   var spanY = botY - topY;
 
   var wyClamped = clamp(wy, -0.05, 1.15);
-  var depthT = 1.0 - wyClamped; // 0 near bottom, 1 at horizon
+  var depthT = 1.0 - wyClamped;
   var perspS = 1.08 / (1.0 + depthT * 1.55);
   var scale = lerp(1.0, perspS, camTilt);
 
@@ -655,44 +750,33 @@ var isPaused = false;
 var shouldExit = false;
 var showTouchDebug = false;
 
-var stage = 1; // 1=Backyard, 2=Street, 3=Rooftops
+var stage = 1;
 var score = 0;
 var lives = 3;
-var nitro = 0; // 0..100
-var roachesLeftInWagon = 3; // Marky -> Dee Dee -> Joey
+var nitro = 0;
+var roachesLeftInWagon = 3;
 var scrollDist = 0;
 var stageBannerTimer = 0;
 
 var oggy = {
-  wx: 0,
-  wy: 0.85,
-  wz: 0,
-  vz: 0,
-  invuln: 0,
-  turboTimer: 0,
-  steerVx: 0
+  wx: 0, wy: 0.85, wz: 0, vz: 0, invuln: 0, turboTimer: 0,
+  px: 0, py: 0, pgy: 0, ps: 1, pr: 12, minY: 0, maxY: 0
 };
 
 var wagon = {
-  wx: 0,
-  wy: 0.08,
-  dir: 1,
-  throwTimer: 1.0,
-  hitFlash: 0
+  wx: 0, wy: 0.08, dir: 1, throwTimer: 1.0, hitFlash: 0,
+  px: 0, pgy: 0, ps: 1, pw: 24, ph: 9, minY: 0, maxY: 0
 };
 
-// Obstacle types:
-// 0 = Trash Can (tall, dodge left/right)
-// 1 = Banana Peel (flat, jump wz>8 or dodge)
-// 2 = TNT Crate (medium-high, dodge or jump high wz>14)
-// 3 = Fish Snack (+25% Nitro, +20 pts)
-// 4 = Milk/Heart (+1 life if hurt)
 var MAX_OBS = 14;
 var obsPool = [];
 (function initObs() {
   var i;
   for (i = 0; i < MAX_OBS; i++) {
-    obsPool.push({ active: false, type: 0, wx: 0, wy: 0, vx: 0, hit: false });
+    obsPool.push({
+      active: false, type: 0, wx: 0, wy: 0, vx: 0, hit: false,
+      px: 0, py: 0, pgy: 0, ps: 1, minY: 0, maxY: 0
+    });
   }
 })();
 
@@ -713,6 +797,22 @@ var popups = [
   { active: false, x: 0, y: 0, txt: "", life: 0, color: C_GOLD },
   { active: false, x: 0, y: 0, txt: "", life: 0, color: C_GOLD }
 ];
+
+var MAX_BANDS = 8;
+var trackBands = [];
+(function initBands() {
+  var i;
+  for (i = 0; i < MAX_BANDS; i++) {
+    trackBands.push({
+      active: false, yTop: 0, yBot: 0,
+      colOut: 0, colRd: 0, colCurb: 0, drawOut: false, drawDash: false,
+      rdX0: 0, rdX1: 0, rdX2: 0, rdX3: 0,
+      lcX0: 0, lcX1: 0, lcX2: 0, lcX3: 0,
+      rcX0: 0, rcX1: 0, rcX2: 0, rcX3: 0,
+      dX0: 0, dX1: 0, dX2: 0, dX3: 0
+    });
+  }
+})();
 
 var _pA = { x: 0, y: 0, groundY: 0, scale: 1 };
 var _pB = { x: 0, y: 0, groundY: 0, scale: 1 };
@@ -836,7 +936,7 @@ function triggerTurbo() {
 /* ---------------------------------------------------------
    6. SIMULATION STEP
    --------------------------------------------------------- */
-var steerInput = 0; // -1..+1 from keys/trackball
+var steerInput = 0;
 var tapSteerX = null;
 
 function sortObsPool() {
@@ -870,7 +970,6 @@ function updateSimulation(dt) {
     if (pp.life <= 0) pp.active = false;
   }
 
-  // Smooth camera tilt transition (2D <-> 3D)
   var targetTilt = is3DMode ? 1.0 : 0.0;
   camTilt += (targetTilt - camTilt) * Math.min(1, dt * 8.0);
   if (Math.abs(targetTilt - camTilt) < 0.005) camTilt = targetTilt;
@@ -891,7 +990,6 @@ function updateSimulation(dt) {
   var curSpeed = (oggy.turboTimer > 0) ? (baseTrackSpeed * 1.75) : baseTrackSpeed;
   scrollDist += curSpeed * dt;
 
-  // Oggy timers & Jump gravity
   if (oggy.invuln > 0) oggy.invuln = Math.max(0, oggy.invuln - dt);
 
   if (oggy.wz > 0 || oggy.vz > 0) {
@@ -903,7 +1001,6 @@ function updateSimulation(dt) {
     }
   }
 
-  // Horizontal steering
   var steerSpeed = (oggy.turboTimer > 0) ? 1.75 : 1.45;
   if (steerInput !== 0) {
     oggy.wx += steerInput * steerSpeed * dt;
@@ -919,15 +1016,13 @@ function updateSimulation(dt) {
   oggy.wx = clamp(oggy.wx, -0.82, 0.82);
   camSway += (-oggy.wx * 0.45 - camSway) * Math.min(1, dt * 6.0);
 
-  // Turbo Ram forward surge & Wagon Whack!
   if (oggy.turboTimer > 0) {
     oggy.turboTimer -= dt;
-    var phase = 1.0 - (oggy.turboTimer / 2.4); // 0..1
+    var phase = 1.0 - (oggy.turboTimer / 2.4);
     var surge = FM.sin(phase * 3.14159);
-    oggy.wy = 0.85 - surge * 0.68; // reaches 0.17 right at the wagon!
+    oggy.wy = 0.85 - surge * 0.68;
 
     if (surge > 0.92 && wagon.hitFlash <= 0) {
-      // Whack a roach off the wagon!
       wagon.hitFlash = 0.8;
       roachesLeftInWagon--;
       addScore(150);
@@ -947,7 +1042,6 @@ function updateSimulation(dt) {
     oggy.wy += (0.85 - oggy.wy) * Math.min(1, dt * 8.0);
   }
 
-  // Move Roaches' Rocket Wagon at horizon & throw hazards
   if (wagon.hitFlash > 0) wagon.hitFlash = Math.max(0, wagon.hitFlash - dt);
   var wSpeed = 0.45 + stage * 0.06;
   wagon.wx += wagon.dir * wSpeed * dt;
@@ -958,12 +1052,11 @@ function updateSimulation(dt) {
   if (wagon.throwTimer <= 0) {
     wagon.throwTimer = Math.max(0.62, 1.35 - stage * 0.12);
     var roll = FM.random();
-    var hType = (roll < 0.35) ? 1 : ((roll < 0.72) ? 2 : 0); // Banana / TNT / Trash Can
+    var hType = (roll < 0.35) ? 1 : ((roll < 0.72) ? 2 : 0);
     var aimBias = (FM.random() < 0.55) ? clamp(oggy.wx + (FM.random() - 0.5) * 0.35, -0.78, 0.78) : wagon.wx;
     spawnObs(hType, aimBias, wagon.wy + 0.03, (hType === 2) ? (FM.random() - 0.5) * 0.16 : 0);
   }
 
-  // Spawn Fish Snacks (and rare Milk Heart)
   fishSpawnTimer -= dt;
   if (fishSpawnTimer <= 0) {
     fishSpawnTimer = 1.55;
@@ -971,7 +1064,6 @@ function updateSimulation(dt) {
     spawnObs(fType, (FM.random() * 1.5 - 0.75), 0.08, 0);
   }
 
-  // Update obstacles & collisions
   var o, clearH;
   for (i = 0; i < MAX_OBS; i++) {
     o = obsPool[i];
@@ -986,7 +1078,6 @@ function updateSimulation(dt) {
 
     if (!o.hit && Math.abs(o.wy - oggy.wy) < 0.075 && Math.abs(o.wx - oggy.wx) < 0.24) {
       if (o.type === 3) {
-        // Fish Snack!
         o.active = false;
         nitro = Math.min(100, nitro + 25);
         addScore(20);
@@ -994,7 +1085,6 @@ function updateSimulation(dt) {
         spawnFx(_pItem.x, _pItem.y, C_FISH_GOLD, 8);
         spawnPopup(_pItem.x, _pItem.y, nitro >= 100 ? "TURBO READY!" : "+20 FISH", C_GOLD);
       } else if (o.type === 4) {
-        // Milk Heart!
         o.active = false;
         if (lives < 3) lives++;
         addScore(30);
@@ -1002,10 +1092,9 @@ function updateSimulation(dt) {
         spawnFx(_pItem.x, _pItem.y, C_HEART, 8);
         spawnPopup(_pItem.x, _pItem.y, "+1 HEART", C_HEART);
       } else {
-        // Hazard! Check jump clearance or Turbo Smash
         clearH = (o.type === 1) ? 7 : ((o.type === 2) ? 14 : 24);
         if (oggy.wz >= clearH) {
-          o.hit = true; // jumped cleanly over!
+          o.hit = true;
           addScore(15);
           projectWorld(o.wx, o.wy, oggy.wz, _pItem);
           spawnPopup(_pItem.x, _pItem.y, "JUMP +15", C_CYAN);
@@ -1020,7 +1109,7 @@ function updateSimulation(dt) {
           o.active = false;
           lives--;
           oggy.invuln = 1.6;
-          projectWorld(oggy.wx, oggy.wy, 8, _pItem);
+          projectWorld(o.wx, o.wy, 8, _pItem);
           spawnFx(_pItem.x, _pItem.y, C_OGGY_NOSE, 10);
           spawnPopup(_pItem.x, _pItem.y, "OUCH!", C_OGGY_NOSE);
           if (lives <= 0) {
@@ -1036,98 +1125,164 @@ function updateSimulation(dt) {
 }
 
 /* ---------------------------------------------------------
-   7. 2D / 3D CARTOON RENDERING
+   7. PRE-PROJECTED SLICED CARTOON RENDERING
    --------------------------------------------------------- */
-function drawTrack(now) {
+var _zoneSky = C_SKY_DAY;
+var _zoneOutA = C_GRASS_A;
+var _zoneHorizonY = 52;
+
+function prepareSceneFrame(now) {
   var zone = (stage - 1) % 3;
-  var skyC  = (zone === 0) ? C_SKY_DAY : ((zone === 1) ? C_SKY_DUSK : C_SKY_NIGHT);
-  var outA  = (zone === 0) ? C_GRASS_A : ((zone === 1) ? C_GRASS_B  : C_ROOF_TRIM);
-  var outB  = (zone === 0) ? C_GRASS_B : ((zone === 1) ? C_GRASS_A  : C_ROOF_TRIM);
-  var rdA   = (zone === 0) ? C_DIRT_A  : ((zone === 1) ? C_ROAD_A   : C_ROOF_A);
-  var rdB   = (zone === 0) ? C_DIRT_B  : ((zone === 1) ? C_ROAD_B   : C_ROOF_B);
+  _zoneSky = (zone === 0) ? C_SKY_DAY : ((zone === 1) ? C_SKY_DUSK : C_SKY_NIGHT);
+  _zoneOutA = (zone === 0) ? C_GRASS_A : ((zone === 1) ? C_GRASS_B : C_ROOF_TRIM);
+  var outB = (zone === 0) ? C_GRASS_B : ((zone === 1) ? C_GRASS_A : C_ROOF_TRIM);
+  var rdA  = (zone === 0) ? C_DIRT_A  : ((zone === 1) ? C_ROAD_A  : C_ROOF_A);
+  var rdB  = (zone === 0) ? C_DIRT_B  : ((zone === 1) ? C_ROAD_B  : C_ROOF_B);
 
   var top2D = HUD_H + 6;
   var top3D = HUD_H + 30;
-  var horizonY = lerp(top2D, top3D, camTilt) | 0;
+  _zoneHorizonY = lerp(top2D, top3D, camTilt) | 0;
 
-  // Sky / Horizon backdrop in 3D mode
-  if (camTilt > 0.04) {
-    gFillRect(0, HUD_H, SCREEN_W, Math.max(0, horizonY - HUD_H), skyC);
-  }
-  gFillRect(0, horizonY, SCREEN_W, SCREEN_H - horizonY, outA);
-
-  // Scrolling ground strips (6 bands from wy=0 to 1)
   var bands = 6;
   var phase = (scrollDist * 3.0) % 1.0;
-  var b, y0, y1, bandIdx, colOut, colRd, colCurb;
+  var b, k = 0, y0, y1, bandIdx, tb;
 
   for (b = -1; b < bands; b++) {
     y0 = clamp((b + phase) / bands, 0, 1);
     y1 = clamp((b + 1 + phase) / bands, 0, 1);
     if (y1 <= y0) continue;
 
+    tb = trackBands[k++];
+    tb.active = true;
+
     bandIdx = Math.floor(scrollDist * 3.0) - b;
-    colOut  = (bandIdx & 1) ? outA : outB;
-    colRd   = (bandIdx & 1) ? rdA : rdB;
-    colCurb = (bandIdx & 1) ? C_CURB_A : C_CURB_B;
+    tb.colOut  = (bandIdx & 1) ? _zoneOutA : outB;
+    tb.colRd   = (bandIdx & 1) ? rdA : rdB;
+    tb.colCurb = (bandIdx & 1) ? C_CURB_A : C_CURB_B;
+    tb.drawOut = (tb.colOut !== _zoneOutA);
+    tb.drawDash = ((bandIdx & 1) === 0);
 
-    // Outer shoulder stripe
-    projectWorld(-2.4, y0, 0, _pA);
-    projectWorld( 2.4, y0, 0, _pB);
-    projectWorld( 2.4, y1, 0, _pC);
-    projectWorld(-2.4, y1, 0, _pD);
-    fillQuad(_pA.x, _pA.y, _pB.x, _pB.y, _pC.x, _pC.y, _pD.x, _pD.y, colOut);
-
-    // Road / Track surface
     projectWorld(-0.96, y0, 0, _pA);
     projectWorld( 0.96, y0, 0, _pB);
     projectWorld( 0.96, y1, 0, _pC);
     projectWorld(-0.96, y1, 0, _pD);
-    fillQuad(_pA.x, _pA.y, _pB.x, _pB.y, _pC.x, _pC.y, _pD.x, _pD.y, colRd);
+    tb.yTop = _pA.y;
+    tb.yBot = _pC.y;
+    tb.rdX0 = _pA.x; tb.rdX1 = _pB.x; tb.rdX2 = _pC.x; tb.rdX3 = _pD.x;
 
-    // Left & right alternating curbs
     projectWorld(-1.05, y0, 0, _pA);
-    projectWorld(-0.96, y0, 0, _pB);
-    projectWorld(-0.96, y1, 0, _pC);
     projectWorld(-1.05, y1, 0, _pD);
-    fillQuad(_pA.x, _pA.y, _pB.x, _pB.y, _pC.x, _pC.y, _pD.x, _pD.y, colCurb);
+    tb.lcX0 = _pA.x; tb.lcX1 = tb.rdX0; tb.lcX2 = tb.rdX3; tb.lcX3 = _pD.x;
 
-    projectWorld(0.96, y0, 0, _pA);
     projectWorld(1.05, y0, 0, _pB);
     projectWorld(1.05, y1, 0, _pC);
-    projectWorld(0.96, y1, 0, _pD);
-    fillQuad(_pA.x, _pA.y, _pB.x, _pB.y, _pC.x, _pC.y, _pD.x, _pD.y, colCurb);
+    tb.rcX0 = tb.rdX1; tb.rcX1 = _pB.x; tb.rcX2 = _pC.x; tb.rcX3 = tb.rdX2;
 
-    // Center dashed line
-    if ((bandIdx & 1) === 0) {
+    if (tb.drawDash) {
       projectWorld(-0.03, y0, 0, _pA);
       projectWorld( 0.03, y0, 0, _pB);
       projectWorld( 0.03, y1, 0, _pC);
       projectWorld(-0.03, y1, 0, _pD);
-      fillQuad(_pA.x, _pA.y, _pB.x, _pB.y, _pC.x, _pC.y, _pD.x, _pD.y, C_WHITE);
+      tb.dX0 = _pA.x; tb.dX1 = _pB.x; tb.dX2 = _pC.x; tb.dX3 = _pD.x;
+    }
+  }
+  while (k < MAX_BANDS) trackBands[k++].active = false;
+
+  // Pre-project Wagon
+  projectWorld(wagon.wx, wagon.wy, 0, _pItem);
+  wagon.px = _pItem.x | 0;
+  wagon.pgy = _pItem.groundY | 0;
+  wagon.ps = _pItem.scale;
+  wagon.pw = Math.max(12, Math.round(24 * wagon.ps));
+  wagon.ph = Math.max(5, Math.round(9 * wagon.ps));
+  var rr = Math.max(2, Math.round(4 * wagon.ps));
+  wagon.minY = wagon.pgy - wagon.ph - rr - 14;
+  wagon.maxY = wagon.pgy + Math.max(6, (5 * wagon.ps) | 0) + 4;
+
+  // Pre-project Obstacles
+  var i, o, s, hw, h3d, topDepth, bob, r;
+  for (i = 0; i < MAX_OBS; i++) {
+    o = obsPool[i];
+    if (!o.active) continue;
+    if (o.type === 3 || o.type === 4) {
+      bob = 6 + FM.sin(now * 0.008 + (o.type === 3 ? o.wx * 3 : 0)) * 3;
+      projectWorld(o.wx, o.wy, bob, _pItem);
+      r = Math.max(3, Math.round(7 * _pItem.scale));
+      o.px = _pItem.x;
+      o.py = _pItem.y;
+      o.pgy = _pItem.groundY;
+      o.ps = _pItem.scale;
+      o.minY = o.py - r - 3;
+      o.maxY = o.pgy + r + 3;
+    } else if (o.type === 1) {
+      projectWorld(o.wx, o.wy, 0, _pItem);
+      r = Math.max(3, Math.round(9 * _pItem.scale));
+      o.px = _pItem.x;
+      o.py = _pItem.y;
+      o.pgy = _pItem.groundY;
+      o.ps = _pItem.scale;
+      o.minY = o.py - r - 2;
+      o.maxY = o.pgy + r + 2;
+    } else {
+      projectWorld(o.wx, o.wy, 0, _pItem);
+      s = _pItem.scale;
+      hw = Math.max(3, Math.round((o.type === 0 ? 11 : 10) * s));
+      h3d = Math.max(4, Math.round((o.type === 0 ? 18 : 14) * s * camTilt));
+      topDepth = Math.max(3, Math.round(hw * 0.55));
+      o.px = _pItem.x | 0;
+      o.pgy = _pItem.groundY | 0;
+      o.ps = s;
+      o.minY = o.pgy - h3d - topDepth - 2;
+      o.maxY = o.pgy + hw + 3;
+    }
+  }
+
+  // Pre-project Oggy
+  projectWorld(oggy.wx, oggy.wy, oggy.wz, _pItem);
+  oggy.ps = _pItem.scale;
+  oggy.px = _pItem.x | 0;
+  oggy.py = _pItem.y | 0;
+  oggy.pgy = _pItem.groundY | 0;
+  oggy.pr = Math.max(6, Math.round(12 * oggy.ps));
+  oggy.minY = oggy.py - oggy.pr * 2 - 2;
+  oggy.maxY = Math.max(oggy.pgy + oggy.pr, oggy.py + oggy.pr + 18);
+}
+
+function drawTrackSlice() {
+  if (camTilt > 0.04 && _zoneHorizonY > HUD_H) {
+    gFillRect(0, HUD_H, SCREEN_W, _zoneHorizonY - HUD_H, _zoneSky);
+  }
+  gFillRect(0, _zoneHorizonY, SCREEN_W, SCREEN_H - _zoneHorizonY, _zoneOutA);
+
+  var k, tb, sliceBot = curSliceY + curSliceH;
+  for (k = 0; k < MAX_BANDS; k++) {
+    tb = trackBands[k];
+    if (!tb.active) break;
+    if (tb.yBot < curSliceY || tb.yTop >= sliceBot) continue;
+
+    if (tb.drawOut) {
+      gFillRect(0, Math.floor(tb.yTop), SCREEN_W, Math.ceil(tb.yBot) - Math.floor(tb.yTop) + 1, tb.colOut);
+    }
+    fillQuad(tb.rdX0, tb.yTop, tb.rdX1, tb.yTop, tb.rdX2, tb.yBot, tb.rdX3, tb.yBot, tb.colRd);
+    fillQuad(tb.lcX0, tb.yTop, tb.lcX1, tb.yTop, tb.lcX2, tb.yBot, tb.lcX3, tb.yBot, tb.colCurb);
+    fillQuad(tb.rcX0, tb.yTop, tb.rcX1, tb.yTop, tb.rcX2, tb.yBot, tb.rcX3, tb.yBot, tb.colCurb);
+    if (tb.drawDash) {
+      fillQuad(tb.dX0, tb.yTop, tb.dX1, tb.yTop, tb.dX2, tb.yBot, tb.dX3, tb.yBot, C_WHITE);
     }
   }
 }
 
-function drawBox3D(wx, wy, halfW, heightPx, topC, frontC, trimC) {
-  projectWorld(wx, wy, 0, _pItem);
-  var s = _pItem.scale;
+function drawBox3DSlice(gx, gy, s, halfW, heightPx, topC, frontC, trimC) {
   var hw = Math.max(3, Math.round(halfW * s));
-  var gx = _pItem.x | 0;
-  var gy = _pItem.groundY | 0;
-
-  // Ground shadow
-  fillEllipse(gx + 2, gy + 1, hw * 1.1, Math.max(2, hw * 0.45), C_SHADOW);
+  drawShadowFast(gx + 2, gy + 1, hw * 1.1, Math.max(2, hw * 0.45));
 
   if (camTilt < 0.08) {
-    // 2D top-down crate
     gFillRect(gx - hw, gy - hw, hw * 2, hw * 2, topC);
     gDrawRect(gx - hw, gy - hw, hw * 2, hw * 2, frontC);
-    gDrawLine(gx - hw, gy, gx + hw, gy, trimC);
+    gDrawFastHLine(gx - hw, gy, hw * 2 + 1, trimC);
     return;
   }
 
-  // 3D front face + sloped top face
   var h3d = Math.max(4, Math.round(heightPx * s * camTilt));
   var topDepth = Math.max(3, Math.round(hw * 0.55));
   var hwBack = Math.max(2, Math.round(hw * 0.84));
@@ -1143,51 +1298,43 @@ function drawBox3D(wx, wy, halfW, heightPx, topC, frontC, trimC) {
   gFillRect(gx - hw, gy - (h3d >> 1), hw * 2, Math.max(2, (h3d * 0.24) | 0), trimC);
 }
 
-function drawObstacle(o, now) {
+function drawObstacleSlice(o) {
+  if (o.maxY < curSliceY || o.minY >= curSliceY + curSliceH) return;
+
   if (o.type === 0) {
-    // Tall silver Trash Can
-    drawBox3D(o.wx, o.wy, 11, 18, C_CAN_TOP, C_CAN_SIDE, C_CAN_DARK);
+    drawBox3DSlice(o.px, o.pgy, o.ps, 11, 18, C_CAN_TOP, C_CAN_SIDE, C_CAN_DARK);
   } else if (o.type === 2) {
-    // Red TNT Crate
-    drawBox3D(o.wx, o.wy, 10, 14, C_TNT_TOP, C_TNT_FRONT, C_TNT_BAND);
+    drawBox3DSlice(o.px, o.pgy, o.ps, 10, 14, C_TNT_TOP, C_TNT_FRONT, C_TNT_BAND);
   } else if (o.type === 1) {
-    // Flat Banana Peel
-    projectWorld(o.wx, o.wy, 0, _pItem);
-    var r = Math.max(3, Math.round(9 * _pItem.scale));
-    fillEllipse(_pItem.x, _pItem.groundY + 1, r, Math.max(2, (r * 0.45) | 0), C_SHADOW);
-    fillTri(_pItem.x - r, _pItem.y + 2, _pItem.x + r, _pItem.y + 2, _pItem.x, _pItem.y - r * 0.8, C_BANANA);
-    gDrawPixel(_pItem.x, _pItem.y - r * 0.8, C_BANANA_DK);
+    var r = Math.max(3, Math.round(9 * o.ps));
+    drawShadowFast(o.px, o.pgy + 1, r, Math.max(2, (r * 0.45) | 0));
+    fillTri(o.px - r, o.py + 2, o.px + r, o.py + 2, o.px, o.py - r * 0.8, C_BANANA);
+    gDrawPixel(o.px, o.py - r * 0.8, C_BANANA_DK);
   } else if (o.type === 3) {
-    // Floating Golden Fish Snack
-    var bob = 6 + FM.sin(now * 0.008 + o.wx * 3) * 3;
-    projectWorld(o.wx, o.wy, bob, _pItem);
-    var fr = Math.max(3, Math.round(7 * _pItem.scale));
-    fillEllipse(_pItem.x, _pItem.groundY + 1, fr, Math.max(2, (fr * 0.4) | 0), C_SHADOW);
-    gFillCircle(_pItem.x, _pItem.y, fr, C_FISH_GOLD);
-    fillTri(_pItem.x - fr, _pItem.y, _pItem.x - fr - 4, _pItem.y - 4, _pItem.x - fr - 4, _pItem.y + 4, C_FISH_GOLD);
-    gDrawPixel(_pItem.x + (fr >> 1), _pItem.y - 1, C_BLACK);
+    var fr = Math.max(3, Math.round(7 * o.ps));
+    drawShadowFast(o.px, o.pgy + 1, fr, Math.max(2, (fr * 0.4) | 0));
+    gFillCircle(o.px, o.py, fr, C_FISH_GOLD);
+    fillTri(o.px - fr, o.py, o.px - fr - 4, o.py - 4, o.px - fr - 4, o.py + 4, C_FISH_GOLD);
+    gDrawPixel(o.px + (fr >> 1), o.py - 1, C_BLACK);
   } else {
-    // Milk / Heart Heal
-    var hbob = 6 + FM.sin(now * 0.008) * 3;
-    projectWorld(o.wx, o.wy, hbob, _pItem);
-    var hr = Math.max(3, Math.round(7 * _pItem.scale));
-    fillEllipse(_pItem.x, _pItem.groundY + 1, hr, Math.max(2, (hr * 0.4) | 0), C_SHADOW);
-    gFillRoundRect(_pItem.x - hr + 1, _pItem.y - hr, hr * 2 - 2, hr * 2, 2, C_MILK);
-    gFillCircle(_pItem.x, _pItem.y, Math.max(2, hr >> 1), C_HEART);
+    var hr = Math.max(3, Math.round(7 * o.ps));
+    drawShadowFast(o.px, o.pgy + 1, hr, Math.max(2, (hr * 0.4) | 0));
+    gFillRoundRect(o.px - hr + 1, o.py - hr, hr * 2 - 2, hr * 2, 2, C_MILK);
+    gFillCircle(o.px, o.py, Math.max(2, hr >> 1), C_HEART);
   }
 }
 
-function drawRoachWagon(now) {
-  projectWorld(wagon.wx, wagon.wy, 0, _pItem);
-  var s = _pItem.scale;
-  var gx = _pItem.x | 0;
-  var gy = _pItem.groundY | 0;
-  var w = Math.max(12, Math.round(24 * s));
-  var h = Math.max(5, Math.round(9 * s));
+function drawRoachWagonSlice(now) {
+  if (wagon.maxY < curSliceY || wagon.minY >= curSliceY + curSliceH) return;
 
-  fillEllipse(gx, gy + 2, w * 1.1, Math.max(2, h * 0.5), C_SHADOW);
+  var s = wagon.ps;
+  var gx = wagon.px;
+  var gy = wagon.pgy;
+  var w = wagon.pw;
+  var h = wagon.ph;
 
-  // Rocket flames behind wagon
+  drawShadowFast(gx, gy + 2, w * 1.1, Math.max(2, h * 0.5));
+
   var fl = Math.max(3, Math.round((6 + FM.sin(now * 0.03) * 3) * s));
   fillTri(gx - 5, gy - 2, gx + 5, gy - 2, gx, gy - fl - 4, C_FLAME);
 
@@ -1195,11 +1342,9 @@ function drawRoachWagon(now) {
   gFillRoundRect(gx - w, gy - h - 2, w * 2, h + 2, 3, bodyC);
   gDrawRoundRect(gx - w, gy - h - 2, w * 2, h + 2, 3, C_WAGON_GOLD);
 
-  // Wheels
   gFillCircle(gx - w + 4, gy, Math.max(2, (4 * s) | 0), C_BLACK);
   gFillCircle(gx + w - 4, gy, Math.max(2, (4 * s) | 0), C_BLACK);
 
-  // Roaches riding on wagon (remaining out of 3: Marky, Dee Dee, Joey)
   var rColors = [C_JOEY, C_DEEDEE, C_MARKY];
   var rOffsets = [0, -10, 10];
   var i, rx, ry, rr = Math.max(2, Math.round(4 * s));
@@ -1212,36 +1357,30 @@ function drawRoachWagon(now) {
   }
 }
 
-function drawOggyRunner(now) {
+function drawOggyRunnerSlice(now) {
   if (oggy.invuln > 0 && (((now / 85) | 0) & 1) === 1) return;
+  if (oggy.maxY < curSliceY || oggy.minY >= curSliceY + curSliceH) return;
 
-  projectWorld(oggy.wx, oggy.wy, oggy.wz, _pItem);
-  var s = _pItem.scale;
-  var cx = _pItem.x | 0;
-  var cy = _pItem.y | 0;
-  var gy = _pItem.groundY | 0;
-  var r = Math.max(6, Math.round(12 * s));
+  var s = oggy.ps;
+  var cx = oggy.px;
+  var cy = oggy.py;
+  var gy = oggy.pgy;
+  var r = oggy.pr;
 
-  // Ground shadow shrinks as Oggy jumps higher
   var shScale = clamp(1.0 - oggy.wz * 0.015, 0.4, 1.0);
-  fillEllipse(cx, gy + 2, r * 1.05 * shScale, Math.max(2, r * 0.45 * shScale), C_SHADOW);
+  drawShadowFast(cx, gy + 2, r * 1.05 * shScale, Math.max(2, r * 0.45 * shScale));
 
-  // Turbo flames behind Oggy
   if (oggy.turboTimer > 0) {
     fillTri(cx - r * 0.7, cy + r * 0.6, cx + r * 0.7, cy + r * 0.6, cx, cy + r + 10 + FM.sin(now * 0.04) * 4, C_FLAME);
   }
 
-  // Tall pointy ears
   fillTri(cx - r * 0.85, cy - r * 0.3, cx - r * 0.25, cy - r * 0.8, cx - r * 0.75, cy - r * 1.65, C_OGGY_DARK);
   fillTri(cx + r * 0.85, cy - r * 0.3, cx + r * 0.25, cy - r * 0.8, cx + r * 0.75, cy - r * 1.65, C_OGGY_DARK);
 
-  // Body / Head
   var bodyC = (oggy.turboTimer > 0 && (((now / 70) | 0) & 1)) ? C_WAGON_GOLD : C_OGGY_BLUE;
   gFillCircle(cx, cy - r * 0.35, r, bodyC);
   gFillCircle(cx, cy - r * 0.05, Math.max(3, (r * 0.52) | 0), C_WHITE);
 
-  // In 3D mode we look from behind Oggy (show ears, blue back, white tail & paws);
-  // In 2D mode show Oggy's iconic eyes & red nose!
   if (camTilt < 0.5) {
     gFillCircle(cx - r * 0.35, cy - r * 0.55, Math.max(2, (r * 0.24) | 0), C_WHITE);
     gFillCircle(cx + r * 0.35, cy - r * 0.55, Math.max(2, (r * 0.24) | 0), C_WHITE);
@@ -1249,7 +1388,6 @@ function drawOggyRunner(now) {
     gFillCircle(cx + r * 0.35, cy - r * 0.55, 1, C_OGGY_EYE);
     gFillCircle(cx, cy - r * 0.25, Math.max(2, (r * 0.28) | 0), C_OGGY_NOSE);
   } else {
-    // 3D rear paws running animation + red nose peeking on turns
     var stride = FM.sin(now * 0.022) * 3 * s;
     gFillCircle(cx - r * 0.45, cy + r * 0.45 + stride, Math.max(2, (r * 0.26) | 0), C_WHITE);
     gFillCircle(cx + r * 0.45, cy + r * 0.45 - stride, Math.max(2, (r * 0.26) | 0), C_WHITE);
@@ -1261,8 +1399,9 @@ function drawHoldIndicator(now) {
   if (!isHolding || holdTriggered) return;
   var elapsed = now - holdStartTime;
   if (elapsed < 300) return;
-  var progress = Math.min(1, elapsed / HOLD_DURATION);
   var rad = 16;
+  if (holdY + rad < curSliceY || holdY - rad >= curSliceY + curSliceH) return;
+  var progress = Math.min(1, elapsed / HOLD_DURATION);
   var segs = 12, i, a0, a1;
   var active = Math.floor(segs * progress);
   for (i = 0; i < segs; i++) {
@@ -1273,41 +1412,40 @@ function drawHoldIndicator(now) {
 }
 
 function drawHUD(now) {
-  gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
-  gDrawLine(0, HUD_H - 1, SCREEN_W, HUD_H - 1, C_HUD_BDR);
+  if (curSliceY < HUD_H) {
+    gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
+    gDrawFastHLine(0, HUD_H - 1, SCREEN_W, C_HUD_BDR);
 
-  gFillRoundRect(4, 3, 18, 16, 4, C_HUD_BDR);
-  gDrawText("X", 10, 7, C_WHITE, C_HUD_BDR, 1);
+    gFillRoundRect(4, 3, 18, 16, 4, C_HUD_BDR);
+    gDrawText("X", 10, 7, C_WHITE, C_HUD_BDR, 1);
 
-  gFillRoundRect(25, 3, 24, 16, 4, C_HUD_BDR);
-  gDrawText(is3DMode ? "3D" : "2D", 31, 7, C_GOLD, C_HUD_BDR, 1);
+    gFillRoundRect(25, 3, 24, 16, 4, C_HUD_BDR);
+    gDrawText(is3DMode ? "3D" : "2D", 31, 7, C_GOLD, C_HUD_BDR, 1);
 
-  gFillRoundRect(52, 3, 16, 16, 4, showTouchDebug ? C_OGGY_NOSE : C_HUD_BDR);
-  gDrawText("?", 57, 7, C_WHITE, showTouchDebug ? C_OGGY_NOSE : C_HUD_BDR, 1);
+    gFillRoundRect(52, 3, 16, 16, 4, showTouchDebug ? C_OGGY_NOSE : C_HUD_BDR);
+    gDrawText("?", 57, 7, C_WHITE, showTouchDebug ? C_OGGY_NOSE : C_HUD_BDR, 1);
 
-  // Hearts
-  var i;
-  for (i = 0; i < 3; i++) {
-    gFillCircle(78 + i * 11, 10, 4, i < lives ? C_HEART : C_HUD_BDR);
+    var i;
+    for (i = 0; i < 3; i++) {
+      gFillCircle(78 + i * 11, 10, 4, i < lives ? C_HEART : C_HUD_BDR);
+    }
+
+    var nbX = 114;
+    var nbW = 46;
+    gDrawRect(nbX, 6, nbW, 9, C_WHITE);
+    var fillW = Math.round(((nbW - 2) * nitro) / 100);
+    if (fillW > 0) gFillRect(nbX + 1, 7, fillW, 7, nitro >= 100 ? C_GOLD : C_CYAN);
+
+    var scTxt = "S:" + score + " B:" + bestScore;
+    gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 5, 7, C_WHITE, C_HUD_BG, 1);
   }
-
-  // Nitro bar
-  var nbX = 114;
-  var nbW = 46;
-  gDrawRect(nbX, 6, nbW, 9, C_WHITE);
-  var fillW = Math.round(((nbW - 2) * nitro) / 100);
-  if (fillW > 0) gFillRect(nbX + 1, 7, fillW, 7, nitro >= 100 ? C_GOLD : C_CYAN);
-
-  var scTxt = "S:" + score + " B:" + bestScore;
-  gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 5, 7, C_WHITE, C_HUD_BG, 1);
 
   if (modeToastText && now < modeToastUntil) {
     gFillRoundRect(25, HUD_H + 4, 56, 16, 6, C_HUD_BG);
     gDrawText(modeToastText, 32, HUD_H + 8, C_GOLD, C_HUD_BG, 1);
   }
 
-  // Bottom Touch Action Buttons during play
-  if (gameState === STATE_PLAY) {
+  if (gameState === STATE_PLAY && curSliceY + curSliceH > SCREEN_H - 28) {
     gFillRoundRect(6, SCREEN_H - 26, 46, 20, 6, C_HUD_BG);
     gDrawRoundRect(6, SCREEN_H - 26, 46, 20, 6, C_CYAN);
     gDrawText("JUMP", 17, SCREEN_H - 20, C_WHITE, C_HUD_BG, 1);
@@ -1321,23 +1459,21 @@ function drawHUD(now) {
 
 var lastRawTouch = { down: false, x: 0, y: 0 };
 
-function drawScene(now) {
-  beginFrame(C_GRASS_A);
-  drawTrack(now);
-  drawRoachWagon(now);
+function renderSceneSlice(now) {
+  drawTrackSlice();
+  drawRoachWagonSlice(now);
 
-  // Back-to-front draw order with Oggy inserted at oggy.wy
   var i, o, oggyDrawn = false;
   for (i = 0; i < MAX_OBS; i++) {
     o = obsPool[i];
     if (!o.active) continue;
     if (!oggyDrawn && o.wy > oggy.wy) {
-      drawOggyRunner(now);
+      drawOggyRunnerSlice(now);
       oggyDrawn = true;
     }
-    drawObstacle(o, now);
+    drawObstacleSlice(o);
   }
-  if (!oggyDrawn) drawOggyRunner(now);
+  if (!oggyDrawn) drawOggyRunnerSlice(now);
 
   var pt, pp;
   for (i = 0; i < MAX_FX; i++) {
@@ -1356,36 +1492,44 @@ function drawScene(now) {
     var tw = Math.min(SCREEN_W - 20, 234);
     var tx = (SCREEN_W - tw) >> 1;
     var ty = (SCREEN_H - 96) >> 1;
-    gFillRoundRect(tx, ty, tw, 96, 10, C_HUD_BG);
-    gDrawRoundRect(tx, ty, tw, 96, 10, C_GOLD);
-    gDrawText("OGGY: ROCKET CHASE", tx + ((tw - 144) >> 1), ty + 10, C_GOLD, C_HUD_BG, 2);
-    gDrawText("Steer & Jump! Grab Fish for TURBO", tx + ((tw - 204) >> 1), ty + 34, C_WHITE, C_HUD_BG, 1);
-    gDrawText("Press 0 / Hold / Tap 2D-3D Anytime", tx + ((tw - 204) >> 1), ty + 48, C_CYAN, C_HUD_BG, 1);
-    gDrawText("Tap or Press 5 to Start", tx + ((tw - 138) >> 1), ty + 64, C_BANANA, C_HUD_BG, 1);
-    gDrawText(touchModeLabel, tx + 10, ty + 80, C_CAN_TOP, C_HUD_BG, 1);
+    if (ty + 96 > curSliceY && ty < curSliceY + curSliceH) {
+      gFillRoundRect(tx, ty, tw, 96, 10, C_HUD_BG);
+      gDrawRoundRect(tx, ty, tw, 96, 10, C_GOLD);
+      gDrawText("OGGY: ROCKET CHASE", tx + ((tw - 144) >> 1), ty + 10, C_GOLD, C_HUD_BG, 2);
+      gDrawText("Steer & Jump! Grab Fish for TURBO", tx + ((tw - 204) >> 1), ty + 34, C_WHITE, C_HUD_BG, 1);
+      gDrawText("Press 0 / Hold / Tap 2D-3D Anytime", tx + ((tw - 204) >> 1), ty + 48, C_CYAN, C_HUD_BG, 1);
+      gDrawText("Tap or Press 5 to Start", tx + ((tw - 138) >> 1), ty + 64, C_BANANA, C_HUD_BG, 1);
+      gDrawText(touchModeLabel, tx + 10, ty + 80, C_CAN_TOP, C_HUD_BG, 1);
+    }
   } else if (gameState === STATE_STAGE_CLEAR) {
     var cw = 180;
     var cx = (SCREEN_W - cw) >> 1;
     var cy = (SCREEN_H - 42) >> 1;
-    gFillRoundRect(cx, cy, cw, 42, 8, C_HUD_BG);
-    gDrawRoundRect(cx, cy, cw, 42, 8, C_GOLD);
-    gDrawText("STAGE " + stage + " CLEAR!", cx + 30, cy + 14, C_GOLD, C_HUD_BG, 2);
+    if (cy + 42 > curSliceY && cy < curSliceY + curSliceH) {
+      gFillRoundRect(cx, cy, cw, 42, 8, C_HUD_BG);
+      gDrawRoundRect(cx, cy, cw, 42, 8, C_GOLD);
+      gDrawText("STAGE " + stage + " CLEAR!", cx + 30, cy + 14, C_GOLD, C_HUD_BG, 2);
+    }
   } else if (isPaused && gameState === STATE_PLAY) {
     var pw = 110;
     var pxx = (SCREEN_W - pw) >> 1;
     var pyy = (SCREEN_H - 34) >> 1;
-    gFillRoundRect(pxx, pyy, pw, 34, 8, C_HUD_BG);
-    gDrawRoundRect(pxx, pyy, pw, 34, 8, C_WHITE);
-    gDrawText("PAUSED", pxx + 30, pyy + 10, C_WHITE, C_HUD_BG, 2);
+    if (pyy + 34 > curSliceY && pyy < curSliceY + curSliceH) {
+      gFillRoundRect(pxx, pyy, pw, 34, 8, C_HUD_BG);
+      gDrawRoundRect(pxx, pyy, pw, 34, 8, C_WHITE);
+      gDrawText("PAUSED", pxx + 30, pyy + 10, C_WHITE, C_HUD_BG, 2);
+    }
   } else if (gameState === STATE_GAME_OVER) {
     var gw = Math.min(SCREEN_W - 24, 208);
     var gx2 = (SCREEN_W - gw) >> 1;
     var gy2 = (SCREEN_H - 68) >> 1;
-    gFillRoundRect(gx2, gy2, gw, 68, 10, C_HUD_BG);
-    gDrawRoundRect(gx2, gy2, gw, 68, 10, C_OGGY_NOSE);
-    gDrawText("CRASHED! SCORE: " + score, gx2 + ((gw - 126) >> 1), gy2 + 14, C_WHITE, C_HUD_BG, 1);
-    gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 34, 96, 22, 6, C_GOLD);
-    gDrawText("PLAY AGAIN", gx2 + ((gw - 60) >> 1), gy2 + 41, C_BLACK, C_GOLD, 1);
+    if (gy2 + 68 > curSliceY && gy2 < curSliceY + curSliceH) {
+      gFillRoundRect(gx2, gy2, gw, 68, 10, C_HUD_BG);
+      gDrawRoundRect(gx2, gy2, gw, 68, 10, C_OGGY_NOSE);
+      gDrawText("CRASHED! SCORE: " + score, gx2 + ((gw - 126) >> 1), gy2 + 14, C_WHITE, C_HUD_BG, 1);
+      gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 34, 96, 22, 6, C_GOLD);
+      gDrawText("PLAY AGAIN", gx2 + ((gw - 60) >> 1), gy2 + 41, C_BLACK, C_GOLD, 1);
+    }
   }
 
   if (showTouchDebug) {
@@ -1395,8 +1539,25 @@ function drawScene(now) {
     var dbg = "D:" + (lastRawTouch.down ? 1 : 0) + " X:" + lastRawTouch.x + " Y:" + lastRawTouch.y + " " + touchDiscoveredKeys;
     gDrawText(dbg.slice(0, 48), 8, HUD_H + 17, C_CYAN, C_HUD_BG, 1);
   }
+}
 
-  endFrame();
+function drawScene(now) {
+  prepareSceneFrame(now);
+
+  if (renderMode === "sprite") {
+    for (curSliceY = 0; curSliceY < SCREEN_H; curSliceY += SLICE_H) {
+      curSliceH = Math.min(SLICE_H, SCREEN_H - curSliceY);
+      beginFrame(C_GRASS_A);
+      renderSceneSlice(now);
+      endFrame(curSliceY);
+    }
+  } else {
+    curSliceY = 0;
+    curSliceH = SCREEN_H;
+    beginFrame(C_GRASS_A);
+    renderSceneSlice(now);
+    endFrame(0);
+  }
 }
 
 /* ---------------------------------------------------------
@@ -1476,12 +1637,10 @@ function handleInput(now, dt) {
     }
 
     if (gameState === STATE_PLAY && !isPaused && ty > HUD_H + 4 && ty < SCREEN_H - 30) {
-      // Swipe up triggers jump
       if (touchStartY - ty >= 22) {
         triggerJump();
         touchStartY = ty;
       }
-      // Map screen X smoothly to world X (-0.82 .. +0.82)
       tapSteerX = clamp(((tx / SCREEN_W) - 0.5) * 2.1, -0.82, 0.82);
     }
   } else if (touchWasDown && (now - lastTouchDownTime > 45)) {
@@ -1489,7 +1648,6 @@ function handleInput(now, dt) {
     isHolding = false;
   }
 
-  // Trackball
   var tb = halReadTrackball();
   if (tb.dx !== 0 || tb.dy !== 0 || tb.click) {
     if (tb.dx !== 0) {
@@ -1506,38 +1664,38 @@ function handleInput(now, dt) {
     }
   }
 
-  // Keyboard / T9
   var key = halReadKey();
   if (key) {
-    if (key === "q" || key === "Q" || key === "Escape" || key === "ESC") {
+    var low = key.toLowerCase();
+    if (low === "q" || low === "escape" || low === "esc" || key === "\x1b") {
       shouldExit = true; return;
     }
-    if (key === "0" || key === "m" || key === "M") {
+    if (key === "0" || low === "m") {
       toggle2D3D(now); return;
     }
-    if (key === "i" || key === "I") {
+    if (low === "i") {
       showTouchDebug = !showTouchDebug; return;
     }
-    if (key === "p" || key === "P") {
+    if (low === "p") {
       if (gameState === STATE_PLAY) isPaused = !isPaused;
       return;
     }
-    if (key === "4" || key === "a" || key === "A" || key === "LEFT" || key === "ArrowLeft") {
+    if (key === "4" || low === "a" || low === "left" || low === "arrowleft" || low === "key_left") {
       tapSteerX = null;
       steerInput = -1;
       keyHoldTimer = 0.16;
-    } else if (key === "6" || key === "d" || key === "D" || key === "RIGHT" || key === "ArrowRight") {
+    } else if (key === "6" || low === "d" || low === "right" || low === "arrowright" || low === "key_right") {
       tapSteerX = null;
       steerInput = 1;
       keyHoldTimer = 0.16;
-    } else if (key === "2" || key === "w" || key === "W" || key === "UP" || key === "ArrowUp") {
+    } else if (key === "2" || low === "w" || low === "up" || low === "arrowup" || low === "key_up") {
       triggerJump();
-    } else if (key === "5" || key === "Enter" || key === "\n" || key === "\r" || key === " " || key === "*") {
+    } else if (key === "5" || low === "enter" || low === "return" || low === "space" || key === "\n" || key === "\r" || key === " " || key === "*") {
       if (gameState === STATE_TITLE || gameState === STATE_GAME_OVER) startNewGame();
       else if (isPaused) isPaused = false;
       else if (nitro >= 100) triggerTurbo();
       else triggerJump();
-    } else if (key === "r" || key === "R" || key === "#") {
+    } else if (low === "r" || key === "#") {
       startNewGame();
     }
   }
@@ -1553,7 +1711,7 @@ function main() {
   setupStage(1);
 
   var prevTime = nowMs();
-  var now, dt;
+  var now, dt, frameTime;
 
   while (!shouldExit) {
     now = nowMs();
@@ -1568,10 +1726,14 @@ function main() {
     updateSimulation(dt);
     drawScene(now);
 
-    System.delay(16);
+    frameTime = nowMs() - now;
+    System.delay((frameTime >= 0 && frameTime < 16) ? (16 - frameTime) : 1);
   }
 
   releaseDoubleBuffer();
+  if (typeof System !== "undefined" && typeof System.exit === "function") {
+    System.exit();
+  }
 }
 
 main();
