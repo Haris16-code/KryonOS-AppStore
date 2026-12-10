@@ -23,7 +23,7 @@
     },
     "Cheese Chase": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/cheese-chase/app.json",
-      "meta_sha256": "0af74e2662d7b2147f3231ed23c4f9f59c6f39a31e3a93fc7452f8dbfd07175e",
+      "meta_sha256": "11bfc89595d478266a66dba854b733eca5df2aaca0546d74b1c52a73e8ba1577",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/cheese-chase/main.js",
       "app_sha256": "b95817469df956211ffe8290996db3fa91f7a1664c2a5cc5f820cbdbaa82d7bb",
       "api": 1
