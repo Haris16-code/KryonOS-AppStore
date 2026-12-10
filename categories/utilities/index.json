@@ -1,11 +1,11 @@
 {
   "apps": {
-    "Age Calculator": {
+    "Date & Age Calc": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Age-Calculator/app.json",
-      "meta_sha256": "7411efb2c43733d39e2df2fedff6bc74b98a9fb7acd18958a0662021ddaeaccd",
+      "meta_sha256": "50f9d8071902b6ad9247f6544ad8c8e50eb48b3ae0259de15cc59a68b6d02e31",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Age-Calculator/main.js",
       "app_sha256": "a2cc49034739a61e84001fdcfe2ea7e864a8bd6d45ec8eecd5ef31f3bbf6a51a",
-      "api": 1
+      "api": 2
     },
     "Calculator": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Calculator/app.json",
