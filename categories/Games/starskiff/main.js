@@ -14,7 +14,7 @@ var SCREEN_H = 240;
 var SLICE_H = 30;
 
 /* ---------------------------------------------------------
-   1. RUNTIME & HAL AUTO-DISCOVERY ADAPTER
+   1. RUNTIME & HAL ADAPTER (System.getTouch First)
    --------------------------------------------------------- */
 var touchModeLabel = "T:NONE";
 var touchDiscoveredKeys = "";
@@ -71,7 +71,7 @@ function halInitScreenSize() {
   }
 }
 
-var _flagKeys = ["pressed", "touched", "down", "isTouched", "isPressed", "active", "valid", "state", "status", "isDown", "hit"];
+var _flagKeys = ["touched", "pressed", "down", "isTouched", "isPressed", "active", "valid", "state", "status", "isDown", "hit"];
 
 function parseTouchResult(res, out) {
   if (!res || typeof res !== "object") return false;
@@ -104,8 +104,10 @@ function parseTouchResult(res, out) {
     k = _flagKeys[i];
     if (typeof res[k] !== "undefined") {
       hasFlag = true;
-      if (res[k]) isDown = true;
-      break;
+      if (res[k]) {
+        isDown = true;
+        break;
+      }
     }
   }
 
@@ -209,8 +211,8 @@ function tryBindTouchCallback(obj, label) {
           if (typeof a === "object" && a) {
             _cbTouch.x = a.x || 0;
             _cbTouch.y = a.y || 0;
-            _cbTouch.active = (typeof a.pressed !== "undefined") ? !!a.pressed :
-              ((typeof a.touched !== "undefined") ? !!a.touched : true);
+            _cbTouch.active = (typeof a.touched !== "undefined") ? !!a.touched :
+              ((typeof a.pressed !== "undefined") ? !!a.pressed : true);
           } else if (typeof a === "number" && typeof b === "number") {
             _cbTouch.x = a;
             _cbTouch.y = b;
@@ -244,31 +246,39 @@ function scanObjectKeys(obj, prefix, outArr) {
 function discoverHAL() {
   halInitScreenSize();
 
-  var candidates = [];
-  if (typeof Touch !== "undefined") candidates.push({ obj: Touch, name: "Touch", generic: true });
-  if (typeof System !== "undefined" && typeof System.touch !== "undefined") candidates.push({ obj: System.touch, name: "Sys.touch", generic: true });
-  if (typeof Input !== "undefined") candidates.push({ obj: Input, name: "Input", generic: true });
-  if (typeof System !== "undefined" && typeof System.input !== "undefined") candidates.push({ obj: System.input, name: "Sys.input", generic: true });
-  if (typeof System !== "undefined") candidates.push({ obj: System, name: "System", generic: false });
-  if (typeof Display !== "undefined") candidates.push({ obj: Display, name: "Display", generic: false });
+  if (typeof System !== "undefined" && typeof System.getTouch === "function") {
+    touchModeLabel = "System.getTouch";
+  } else {
+    var candidates = [];
+    if (typeof Touch !== "undefined") candidates.push({ obj: Touch, name: "Touch", generic: true });
+    if (typeof System !== "undefined" && typeof System.touch !== "undefined") candidates.push({ obj: System.touch, name: "Sys.touch", generic: true });
+    if (typeof Input !== "undefined") candidates.push({ obj: Input, name: "Input", generic: true });
+    if (typeof System !== "undefined" && typeof System.input !== "undefined") candidates.push({ obj: System.input, name: "Sys.input", generic: true });
+    if (typeof System !== "undefined") candidates.push({ obj: System, name: "System", generic: false });
+    if (typeof Display !== "undefined") candidates.push({ obj: Display, name: "Display", generic: false });
 
-  var genericFns = ["getTouch", "readTouch", "getTouchPoint", "getPoint", "getXY", "getState", "read", "get", "poll", "sample", "touch"];
-  var specificFns = ["getTouch", "readTouch", "getTouchPoint", "pollTouch", "touch"];
+    var genericFns = ["getTouch", "readTouch", "getTouchPoint", "getPoint", "getXY", "getState", "read", "get", "poll", "sample", "touch"];
+    var specificFns = ["getTouch", "readTouch", "getTouchPoint", "pollTouch", "touch"];
 
-  var i, c, fn;
-  for (i = 0; i < candidates.length; i++) {
-    c = candidates[i];
-    fn = tryBindPointTouch(c.obj, c.name, c.generic ? genericFns : specificFns);
-    if (fn) { _touchReaderFn = fn; break; }
-    fn = tryBindPairedTouch(c.obj, c.name);
-    if (fn) { _touchReaderFn = fn; break; }
-  }
+    var i, c, fn;
+    for (i = 0; i < candidates.length; i++) {
+      c = candidates[i];
+      fn = tryBindPointTouch(c.obj, c.name, c.generic ? genericFns : specificFns);
+      if (fn) { _touchReaderFn = fn; break; }
+      fn = tryBindPairedTouch(c.obj, c.name);
+      if (fn) { _touchReaderFn = fn; break; }
+    }
 
-  var cbAttached = false;
-  for (i = 0; i < candidates.length; i++) {
-    if (tryBindTouchCallback(candidates[i].obj, candidates[i].name)) {
-      cbAttached = true;
-      break;
+    var cbAttached = false;
+    for (i = 0; i < candidates.length; i++) {
+      if (tryBindTouchCallback(candidates[i].obj, candidates[i].name)) {
+        cbAttached = true;
+        break;
+      }
+    }
+
+    if (!_touchReaderFn && !cbAttached) {
+      touchModeLabel = "T:NONE";
     }
   }
 
@@ -279,25 +289,42 @@ function discoverHAL() {
   if (typeof Display !== "undefined") scanObjectKeys(Display, "D:", found);
   if (typeof Input !== "undefined") scanObjectKeys(Input, "I:", found);
   touchDiscoveredKeys = found.slice(0, 6).join(" ");
-
-  if (!_touchReaderFn && !cbAttached) {
-    touchModeLabel = found.length > 0 ? ("?" + found[0]) : "T:NONE";
-  }
 }
 
 function halReadTouch(now) {
   _touchState.pressed = false;
+
+  // 1. Official KryonOS System.getTouch() API first
+  if (typeof System !== "undefined" && typeof System.getTouch === "function") {
+    try {
+      var t = System.getTouch();
+      if (t && typeof t === "object") {
+        if (t.touched || t.pressed || t.down || t.isTouched || t.isPressed) {
+          _touchState.pressed = true;
+          _touchState.x = Number(t.x) || 0;
+          _touchState.y = Number(t.y) || 0;
+          return _touchState;
+        }
+        return _touchState;
+      }
+    } catch (e) {}
+  }
+
+  // 2. Fallback auto-discovered reader
   if (_touchReaderFn) {
     try {
       if (_touchReaderFn(_touchState)) return _touchState;
     } catch (e) {}
   }
+
+  // 3. Callback touch fallback
   if (_cbTouch.active && (now - _cbTouch.ts) < 250) {
     _touchState.pressed = true;
     _touchState.x = _cbTouch.x;
     _touchState.y = _cbTouch.y;
     return _touchState;
   }
+
   return _touchState;
 }
 
@@ -480,7 +507,6 @@ function initDoubleBuffer() {
   if (typeof G.createSprite === "function" && typeof G.bindSprite === "function" && typeof G.pushSprite === "function") {
     try {
       if (G.createSprite(SCREEN_W, bufH)) {
-        G.bindSprite(true);
         renderMode = "sprite";
         return;
       }
@@ -506,16 +532,6 @@ function releaseDoubleBuffer() {
   } else if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
     Kryon3D.end();
   }
-}
-
-function beginFrame(bgColor) {
-  if (renderMode === "k3d") Kryon3D.clear(bgColor);
-  else G.fillScreen(bgColor);
-}
-
-function endFrame(sliceY) {
-  if (renderMode === "sprite") G.pushSprite(0, sliceY | 0);
-  else if (renderMode === "k3d") Kryon3D.render(0, 0);
 }
 
 function gDrawPixel(x, y, c) {
@@ -1364,7 +1380,6 @@ function prepareSceneFrame(now) {
   }
   _deck.vCount = vi;
 
-  // Floor shadows
   _shadowCount = 0;
   var i, o, s, b;
   if (camTilt > 0.03) {
@@ -1379,11 +1394,9 @@ function prepareSceneFrame(now) {
     }
   }
 
-  // Depth-sort entities & pre-project
   drawCount = 0;
   pushDraw(DRAW_SKIFF, skiff, project3D(skiff.x, skiff.y, skiff.z * camTilt, _pOut).depth);
 
-  // Skiff geometry
   var lz = skiff.z * camTilt;
   var bankZ = skiff.bank * 4.5 * camTilt;
   project3D(skiff.x, skiff.y - 12, lz, _pOut);
@@ -1711,17 +1724,18 @@ function renderSceneSlice(now, theme) {
 
   if (gameState === STATE_TITLE) {
     var tw = Math.min(SCREEN_W - 20, 232);
+    var th = Math.min(102, SCREEN_H - HUD_H - 8);
     var tx = (SCREEN_W - tw) >> 1;
-    var ty = (SCREEN_H - 102) >> 1;
-    if (ty + 102 > curSliceY && ty < curSliceY + curSliceH) {
-      gFillRoundRect(tx, ty, tw, 102, 10, C_HUD_BG);
-      gDrawRoundRect(tx, ty, tw, 102, 10, C_SHIP_COCK);
+    var ty = Math.max(HUD_H + 4, (SCREEN_H - th) >> 1);
+    if (ty + th > curSliceY && ty < curSliceY + curSliceH) {
+      gFillRoundRect(tx, ty, tw, th, 10, C_HUD_BG);
+      gDrawRoundRect(tx, ty, tw, th, 10, C_SHIP_COCK);
       gDrawText("STAR SKIFF: VOID RIFT", tx + ((tw - 168) >> 1), ty + 10, C_SHIP_COCK, C_HUD_BG, 2);
       gDrawText("2490: Sky Vaults are collapsing!", tx + 16, ty + 32, C_WHITE, C_HUD_BG, 1);
       gDrawText("Grab 10 Shards to Warp Sectors.", tx + 16, ty + 45, C_SHARD_GOLD, C_HUD_BG, 1);
       gDrawText("Hold or Press 0 for 3D anytime!", tx + 16, ty + 58, C_SHIP_WING, C_HUD_BG, 1);
       gDrawText("Tap or Press 5 to Launch", tx + ((tw - 144) >> 1), ty + 73, C_SHIELD_ORB, C_HUD_BG, 1);
-      gDrawText(touchModeLabel, tx + 10, ty + 88, C_HUD_BDR, C_HUD_BG, 1);
+      gDrawText(touchModeLabel, tx + 10, ty + th - 14, C_HUD_BDR, C_HUD_BG, 1);
     }
   } else if (isPaused && gameState === STATE_PLAY) {
     var pw = 110;
@@ -1735,7 +1749,7 @@ function renderSceneSlice(now, theme) {
   } else if (gameState === STATE_GAME_OVER) {
     var gw = Math.min(SCREEN_W - 24, 214);
     var gx2 = (SCREEN_W - gw) >> 1;
-    var gy2 = (SCREEN_H - 72) >> 1;
+    var gy2 = Math.max(HUD_H + 4, (SCREEN_H - 72) >> 1);
     if (gy2 + 72 > curSliceY && gy2 < curSliceY + curSliceH) {
       var l1 = "SKIFF LOST - SECTOR " + sector;
       var l2 = "SCORE: " + score + "  BEST: " + bestScore;
@@ -1773,16 +1787,23 @@ function drawScene(now) {
   if (renderMode === "sprite") {
     for (curSliceY = 0; curSliceY < SCREEN_H; curSliceY += SLICE_H) {
       curSliceH = Math.min(SLICE_H, SCREEN_H - curSliceY);
-      beginFrame(theme.sky);
+      G.bindSprite(true);
+      G.fillScreen(theme.sky);
       renderSceneSlice(now, theme);
-      endFrame(curSliceY);
+      G.bindSprite(false);
+      G.pushSprite(0, curSliceY);
     }
+  } else if (renderMode === "k3d") {
+    curSliceY = 0;
+    curSliceH = SCREEN_H;
+    Kryon3D.clear(theme.sky);
+    renderSceneSlice(now, theme);
+    Kryon3D.render(0, 0);
   } else {
     curSliceY = 0;
     curSliceH = SCREEN_H;
-    beginFrame(theme.sky);
+    G.fillScreen(theme.sky);
     renderSceneSlice(now, theme);
-    endFrame(0);
   }
 }
 
@@ -1846,6 +1867,11 @@ function handleInput(now, dt) {
       holdX = tx;
       holdY = ty;
     } else if (gameState === STATE_PLAY && !isPaused) {
+      if (tx >= SCREEN_W - 60 && ty >= SCREEN_H - 30) {
+        isHolding = false;
+        firePlayerVolley();
+        return;
+      }
       if (isHolding && (Math.abs(tx - holdX) > 10 || Math.abs(ty - holdY) > 10)) {
         isHolding = false;
       }
@@ -1947,7 +1973,7 @@ function main() {
     drawScene(now);
 
     frameTime = nowMs() - now;
-    System.delay((frameTime >= 0 && frameTime < 16) ? (16 - frameTime) : 1);
+    System.delay((frameTime >= 0 && frameTime < 16) ? (16 - frameTime) : 2);
   }
 
   releaseDoubleBuffer();
