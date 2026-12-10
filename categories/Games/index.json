@@ -30,7 +30,7 @@
     },
     "Crossy Road": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/crossy-road/app.json",
-      "meta_sha256": "e340fb8098b2f74dfe496a141da2ac9b129233ae9ace79846cc33417c6cbd2be",
+      "meta_sha256": "d1b47fc709c5957db08067b5947a5f02f5ada6cfcb361c26e90a28ee85c5c8ab",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/crossy-road/main.js",
       "app_sha256": "3fe367c3f923f29ef35280fd84da7c3cd40e811e7a185d3a57ebf26d74ee8a5e",
       "api": 1
