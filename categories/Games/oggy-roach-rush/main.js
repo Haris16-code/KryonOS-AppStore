@@ -11,9 +11,10 @@ var GLOBAL_OBJ = (function () { return this; })();
 
 var SCREEN_W = 320;
 var SCREEN_H = 240;
+var SLICE_H = 30;
 
 /* ---------------------------------------------------------
-   1. RUNTIME & HAL AUTO-DISCOVERY ADAPTER
+   1. RUNTIME & HAL ADAPTER (System.getTouch First)
    --------------------------------------------------------- */
 var touchModeLabel = "T:NONE";
 var touchDiscoveredKeys = "";
@@ -29,6 +30,17 @@ function nowMs() {
 }
 
 function halInitScreenSize() {
+  if (typeof System !== "undefined") {
+    if (typeof System.screenWidth === "function" && typeof System.screenHeight === "function") {
+      var sw = System.screenWidth();
+      var sh = System.screenHeight();
+      if (sw >= 64 && sh >= 64) {
+        SCREEN_W = sw | 0;
+        SCREEN_H = sh | 0;
+        return;
+      }
+    }
+  }
   var objs = [];
   if (typeof Display !== "undefined") objs.push(Display);
   if (typeof Device !== "undefined") objs.push(Device);
@@ -59,7 +71,7 @@ function halInitScreenSize() {
   }
 }
 
-var _flagKeys = ["pressed", "touched", "down", "isTouched", "isPressed", "active", "valid", "state", "status", "isDown", "hit"];
+var _flagKeys = ["touched", "pressed", "down", "isTouched", "isPressed", "active", "valid", "state", "status", "isDown", "hit"];
 
 function parseTouchResult(res, out) {
   if (!res || typeof res !== "object") return false;
@@ -92,8 +104,10 @@ function parseTouchResult(res, out) {
     k = _flagKeys[i];
     if (typeof res[k] !== "undefined") {
       hasFlag = true;
-      if (res[k]) isDown = true;
-      break;
+      if (res[k]) {
+        isDown = true;
+        break;
+      }
     }
   }
 
@@ -197,8 +211,8 @@ function tryBindTouchCallback(obj, label) {
           if (typeof a === "object" && a) {
             _cbTouch.x = a.x || 0;
             _cbTouch.y = a.y || 0;
-            _cbTouch.active = (typeof a.pressed !== "undefined") ? !!a.pressed :
-              ((typeof a.touched !== "undefined") ? !!a.touched : true);
+            _cbTouch.active = (typeof a.touched !== "undefined") ? !!a.touched :
+              ((typeof a.pressed !== "undefined") ? !!a.pressed : true);
           } else if (typeof a === "number" && typeof b === "number") {
             _cbTouch.x = a;
             _cbTouch.y = b;
@@ -232,31 +246,39 @@ function scanObjectKeys(obj, prefix, outArr) {
 function discoverHAL() {
   halInitScreenSize();
 
-  var candidates = [];
-  if (typeof Touch !== "undefined") candidates.push({ obj: Touch, name: "Touch", generic: true });
-  if (typeof System !== "undefined" && typeof System.touch !== "undefined") candidates.push({ obj: System.touch, name: "Sys.touch", generic: true });
-  if (typeof Input !== "undefined") candidates.push({ obj: Input, name: "Input", generic: true });
-  if (typeof System !== "undefined" && typeof System.input !== "undefined") candidates.push({ obj: System.input, name: "Sys.input", generic: true });
-  if (typeof System !== "undefined") candidates.push({ obj: System, name: "System", generic: false });
-  if (typeof Display !== "undefined") candidates.push({ obj: Display, name: "Display", generic: false });
+  if (typeof System !== "undefined" && typeof System.getTouch === "function") {
+    touchModeLabel = "System.getTouch";
+  } else {
+    var candidates = [];
+    if (typeof Touch !== "undefined") candidates.push({ obj: Touch, name: "Touch", generic: true });
+    if (typeof System !== "undefined" && typeof System.touch !== "undefined") candidates.push({ obj: System.touch, name: "Sys.touch", generic: true });
+    if (typeof Input !== "undefined") candidates.push({ obj: Input, name: "Input", generic: true });
+    if (typeof System !== "undefined" && typeof System.input !== "undefined") candidates.push({ obj: System.input, name: "Sys.input", generic: true });
+    if (typeof System !== "undefined") candidates.push({ obj: System, name: "System", generic: false });
+    if (typeof Display !== "undefined") candidates.push({ obj: Display, name: "Display", generic: false });
 
-  var genericFns = ["getTouch", "readTouch", "getTouchPoint", "getPoint", "getXY", "getState", "read", "get", "poll", "sample", "touch"];
-  var specificFns = ["getTouch", "readTouch", "getTouchPoint", "pollTouch", "touch"];
+    var genericFns = ["getTouch", "readTouch", "getTouchPoint", "getPoint", "getXY", "getState", "read", "get", "poll", "sample", "touch"];
+    var specificFns = ["getTouch", "readTouch", "getTouchPoint", "pollTouch", "touch"];
 
-  var i, c, fn;
-  for (i = 0; i < candidates.length; i++) {
-    c = candidates[i];
-    fn = tryBindPointTouch(c.obj, c.name, c.generic ? genericFns : specificFns);
-    if (fn) { _touchReaderFn = fn; break; }
-    fn = tryBindPairedTouch(c.obj, c.name);
-    if (fn) { _touchReaderFn = fn; break; }
-  }
+    var i, c, fn;
+    for (i = 0; i < candidates.length; i++) {
+      c = candidates[i];
+      fn = tryBindPointTouch(c.obj, c.name, c.generic ? genericFns : specificFns);
+      if (fn) { _touchReaderFn = fn; break; }
+      fn = tryBindPairedTouch(c.obj, c.name);
+      if (fn) { _touchReaderFn = fn; break; }
+    }
 
-  var cbAttached = false;
-  for (i = 0; i < candidates.length; i++) {
-    if (tryBindTouchCallback(candidates[i].obj, candidates[i].name)) {
-      cbAttached = true;
-      break;
+    var cbAttached = false;
+    for (i = 0; i < candidates.length; i++) {
+      if (tryBindTouchCallback(candidates[i].obj, candidates[i].name)) {
+        cbAttached = true;
+        break;
+      }
+    }
+
+    if (!_touchReaderFn && !cbAttached) {
+      touchModeLabel = "T:NONE";
     }
   }
 
@@ -267,50 +289,84 @@ function discoverHAL() {
   if (typeof Display !== "undefined") scanObjectKeys(Display, "D:", found);
   if (typeof Input !== "undefined") scanObjectKeys(Input, "I:", found);
   touchDiscoveredKeys = found.slice(0, 6).join(" ");
-
-  if (!_touchReaderFn && !cbAttached) {
-    touchModeLabel = found.length > 0 ? ("?" + found[0]) : "T:NONE";
-  }
 }
 
 function halReadTouch(now) {
   _touchState.pressed = false;
+
+  if (typeof System !== "undefined" && typeof System.getTouch === "function") {
+    try {
+      var t = System.getTouch();
+      if (t && typeof t === "object") {
+        if (t.touched || t.pressed || t.down || t.isTouched || t.isPressed) {
+          _touchState.pressed = true;
+          _touchState.x = Number(t.x) || 0;
+          _touchState.y = Number(t.y) || 0;
+          return _touchState;
+        }
+        return _touchState;
+      }
+    } catch (e) {}
+  }
+
   if (_touchReaderFn) {
     try {
       if (_touchReaderFn(_touchState)) return _touchState;
     } catch (e) {}
   }
+
   if (_cbTouch.active && (now - _cbTouch.ts) < 250) {
     _touchState.pressed = true;
     _touchState.x = _cbTouch.x;
     _touchState.y = _cbTouch.y;
     return _touchState;
   }
+
   return _touchState;
 }
 
 function halReadKey() {
-  var k = null;
+  var ev = null;
   if (typeof Keyboard !== "undefined") {
-    if (typeof Keyboard.read === "function") k = Keyboard.read();
-    else if (typeof Keyboard.getKey === "function") k = Keyboard.getKey();
+    if (typeof Keyboard.isAvailable === "function" && !Keyboard.isAvailable()) {
+      return "";
+    }
+    if (typeof Keyboard.getEvent === "function") {
+      ev = Keyboard.getEvent();
+      if (!ev) return "";
+      if (typeof ev === "object") {
+        if (ev.char && ev.char.length === 1) {
+          var cc = ev.char.charCodeAt(0);
+          if (cc >= 32 && cc < 127) return ev.char;
+        }
+        if (ev.name) return String(ev.name);
+        if (ev.char && ev.char.length > 0 && ev.char.charCodeAt(0) > 0) return String(ev.char);
+        if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
+        return "";
+      }
+      return String(ev);
+    }
+    if (typeof Keyboard.read === "function") ev = Keyboard.read();
+    else if (typeof Keyboard.getKey === "function") ev = Keyboard.getKey();
     else if (typeof Keyboard.available === "function" && Keyboard.available()) {
-      k = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
+      ev = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
     }
   } else if (typeof System !== "undefined" && typeof System.getKey === "function") {
-    k = System.getKey();
+    ev = System.getKey();
   }
-  if (!k) return "";
-  if (typeof k === "object") {
-    if (k.key) return String(k.key);
-    if (k.char) return String(k.char);
-    if (typeof k.code === "number" && k.code > 0) return String.fromCharCode(k.code);
+  if (!ev) return "";
+  if (typeof ev === "object") {
+    if (ev.name) return String(ev.name);
+    if (ev.key) return String(ev.key);
+    if (ev.char) return String(ev.char);
+    if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
     return "";
   }
-  return String(k);
+  return String(ev);
 }
 
 var _tbState = { dx: 0, dy: 0, click: false };
+var _tbClickWasDown = false;
 
 function halReadTrackball() {
   _tbState.dx = 0;
@@ -318,27 +374,45 @@ function halReadTrackball() {
   _tbState.click = false;
   if (typeof Trackball === "undefined") return _tbState;
 
-  var r = null;
-  if (typeof Trackball.read === "function") r = Trackball.read();
-  else if (typeof Trackball.get === "function") r = Trackball.get();
-  else if (typeof Trackball.poll === "function") r = Trackball.poll();
+  var rawClick = false;
 
-  if (r) {
-    if (r.up) _tbState.dy = -1;
-    else if (r.down) _tbState.dy = 1;
-    else if (typeof r.dy === "number") _tbState.dy = r.dy;
+  if (typeof Trackball.getDelta === "function") {
+    var d = Trackball.getDelta();
+    if (d) {
+      if (typeof d.dx === "number") _tbState.dx = d.dx;
+      if (typeof d.dy === "number") _tbState.dy = d.dy;
+    }
+    if (typeof Trackball.isClicked === "function") {
+      rawClick = !!Trackball.isClicked();
+    }
+  } else {
+    var r = null;
+    if (typeof Trackball.read === "function") r = Trackball.read();
+    else if (typeof Trackball.get === "function") r = Trackball.get();
+    else if (typeof Trackball.poll === "function") r = Trackball.poll();
 
-    if (r.left) _tbState.dx = -1;
-    else if (r.right) _tbState.dx = 1;
-    else if (typeof r.dx === "number") _tbState.dx = r.dx;
+    if (r) {
+      if (r.up) _tbState.dy = -1;
+      else if (r.down) _tbState.dy = 1;
+      else if (typeof r.dy === "number") _tbState.dy = r.dy;
 
-    _tbState.click = !!(r.click || r.enter || r.pressed);
+      if (r.left) _tbState.dx = -1;
+      else if (r.right) _tbState.dx = 1;
+      else if (typeof r.dx === "number") _tbState.dx = r.dx;
+
+      rawClick = !!(r.click || r.enter || r.pressed);
+    }
   }
+
+  if (rawClick && !_tbClickWasDown) {
+    _tbState.click = true;
+  }
+  _tbClickWasDown = rawClick;
   return _tbState;
 }
 
 /* ---------------------------------------------------------
-   2. MATH, COLOR PALETTE & DOUBLE-BUFFER GRAPHICS (RGB565)
+   2. MATH, COLOR PALETTE & SLICED DOUBLE-BUFFER (RGB565)
    --------------------------------------------------------- */
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -352,7 +426,6 @@ function rgb565(r, g, b) {
   return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
 }
 
-// Oggy cartoon house color palette
 var C_WALL_MINT   = rgb565(178, 226, 232);
 var C_BASEBOARD   = rgb565(204, 148, 186);
 var C_FLOOR_A     = rgb565(246, 224, 236);
@@ -398,19 +471,23 @@ var C_BLACK       = rgb565(18, 18, 18);
 var C_CYAN        = rgb565(96, 228, 255);
 
 var renderMode = "direct";
+var curSliceY = 0;
+var curSliceH = 240;
 
 function initDoubleBuffer() {
-  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
-    if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
-      renderMode = "k3d";
-      return;
-    }
-  }
-  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function") {
+  var bufH = Math.min(SLICE_H, SCREEN_H);
+  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function" && typeof G.pushSprite === "function") {
     try {
-      if (G.createSprite(SCREEN_W, SCREEN_H)) {
-        G.bindSprite(true);
+      if (G.createSprite(SCREEN_W, bufH)) {
         renderMode = "sprite";
+        return;
+      }
+    } catch (e) {}
+  }
+  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
+    try {
+      if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
+        renderMode = "k3d";
         return;
       }
     } catch (e) {}
@@ -419,99 +496,142 @@ function initDoubleBuffer() {
 }
 
 function releaseDoubleBuffer() {
-  if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
-    Kryon3D.end();
-  } else if (renderMode === "sprite" && typeof G.bindSprite === "function") {
+  if (renderMode === "sprite" && typeof G.bindSprite === "function") {
     G.bindSprite(false);
+    if (typeof G.deleteSprite === "function") {
+      try { G.deleteSprite(); } catch (e) {}
+    }
+  } else if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
+    Kryon3D.end();
   }
 }
 
-function beginFrame(bgColor) {
-  if (renderMode === "k3d") Kryon3D.clear(bgColor);
-  else G.fillScreen(bgColor);
-}
-
-function endFrame() {
-  if (renderMode === "k3d") Kryon3D.render(0, 0);
-  else if (renderMode === "sprite" && typeof G.pushSprite === "function") G.pushSprite(0, 0);
-}
-
 function gDrawPixel(x, y, c) {
-  x = x | 0; y = y | 0;
-  if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H) return;
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  if (x < 0 || y < 0 || x >= SCREEN_W || y >= curSliceH) return;
   G.drawPixel(x, y, c);
 }
 
+function gDrawFastHLine(x, y, w, c) {
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  w = w | 0;
+  if (y < 0 || y >= curSliceH || w <= 0) return;
+  if (x < 0) { w += x; x = 0; }
+  if (x + w > SCREEN_W) w = SCREEN_W - x;
+  if (w <= 0) return;
+  if (typeof G.drawFastHLine === "function") {
+    G.drawFastHLine(x, y, w, c);
+  } else if (typeof G.fillRect === "function") {
+    G.fillRect(x, y, w, 1, c);
+  } else {
+    G.drawLine(x, y, x + w - 1, y, c);
+  }
+}
+
 function gDrawLine(x0, y0, x1, y1, c) {
-  G.drawLine(x0 | 0, y0 | 0, x1 | 0, y1 | 0, c);
+  var iy0 = y0 | 0;
+  var iy1 = y1 | 0;
+  var minY = iy0 < iy1 ? iy0 : iy1;
+  var maxY = iy0 > iy1 ? iy0 : iy1;
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+  G.drawLine(x0 | 0, iy0 - curSliceY, x1 | 0, iy1 - curSliceY, c);
 }
 
 function gFillRect(x, y, w, h, c) {
   if (w <= 0 || h <= 0) return;
-  G.fillRect(x | 0, y | 0, w | 0, h | 0, c);
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
+  G.fillRect(x | 0, iy - curSliceY, w | 0, ih, c);
 }
 
 function gDrawRect(x, y, w, h, c) {
   x = x | 0; y = y | 0; w = w | 0; h = h | 0;
   if (w <= 0 || h <= 0) return;
+  if (y + h <= curSliceY || y >= curSliceY + curSliceH) return;
   if (typeof G.drawRect === "function") {
-    G.drawRect(x, y, w, h, c);
+    G.drawRect(x, y - curSliceY, w, h, c);
   } else {
-    gDrawLine(x, y, x + w - 1, y, c);
-    gDrawLine(x, y + h - 1, x + w - 1, y + h - 1, c);
+    gDrawFastHLine(x, y, w, c);
+    gDrawFastHLine(x, y + h - 1, w, c);
     gDrawLine(x, y, x, y + h - 1, c);
     gDrawLine(x + w - 1, y, x + w - 1, y + h - 1, c);
   }
 }
 
 function gDrawRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.drawRoundRect === "function") {
-    G.drawRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.drawRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gDrawRect(x, y, w, h, c);
+    gDrawRect(x, iy, w, ih, c);
   }
 }
 
 function gFillRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.fillRoundRect === "function") {
-    G.fillRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.fillRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gFillRect(x, y, w, h, c);
+    gFillRect(x, iy, w, ih, c);
   }
 }
 
 function gFillCircle(x, y, r, c) {
   r = r | 0;
   if (r <= 0) { gDrawPixel(x, y, c); return; }
-  G.fillCircle(x | 0, y | 0, r, c);
+  var iy = y | 0;
+  if (iy + r < curSliceY || iy - r >= curSliceY + curSliceH) return;
+  G.fillCircle(x | 0, iy - curSliceY, r, c);
 }
 
 function gDrawText(txt, x, y, fg, bg, font) {
+  var f = font || 1;
+  var ch = (f === 2) ? 20 : 12;
+  var iy = y | 0;
+  if (iy + ch < curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.setTextColor === "function") {
     if (typeof bg === "number" && bg >= 0) G.setTextColor(fg, bg);
     else G.setTextColor(fg);
   }
-  G.drawString(String(txt), x | 0, y | 0, font || 1);
+  G.drawString(String(txt), x | 0, iy - curSliceY, f);
 }
 
 var _qx = [0, 0, 0, 0];
 var _qy = [0, 0, 0, 0];
 
 function fillTri(x0, y0, x1, y1, x2, y2, color) {
+  var minY = Math.min(y0, Math.min(y1, y2));
+  var maxY = Math.max(y0, Math.max(y1, y2));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+
+  if (typeof G.fillTriangle === "function") {
+    G.fillTriangle(
+      x0 | 0, (y0 | 0) - curSliceY,
+      x1 | 0, (y1 | 0) - curSliceY,
+      x2 | 0, (y2 | 0) - curSliceY,
+      color
+    );
+    return;
+  }
+
   _qx[0] = x0; _qy[0] = y0;
   _qx[1] = x1; _qy[1] = y1;
   _qx[2] = x2; _qy[2] = y2;
   _qx[3] = x2; _qy[3] = y2;
 
-  var minY = y0, maxY = y0, i;
-  for (i = 1; i < 3; i++) {
-    if (_qy[i] < minY) minY = _qy[i];
-    if (_qy[i] > maxY) maxY = _qy[i];
-  }
-  var yStart = Math.max(0, Math.floor(minY));
-  var yEnd = Math.min(SCREEN_H - 1, Math.ceil(maxY));
+  var yStart = Math.max(curSliceY, Math.floor(minY));
+  var yEnd = Math.min(curSliceY + curSliceH - 1, Math.ceil(maxY));
 
-  var y, j, leftX, rightX, ix, yA, yB;
+  var y, j, leftX, rightX, ix, yA, yB, lx, rx, i;
   for (y = yStart; y <= yEnd; y++) {
     leftX = 99999;
     rightX = -99999;
@@ -528,7 +648,9 @@ function fillTri(x0, y0, x1, y1, x2, y2, color) {
       if (rightX < 0 || leftX >= SCREEN_W) continue;
       if (leftX < 0) leftX = 0;
       if (rightX >= SCREEN_W) rightX = SCREEN_W - 1;
-      gDrawLine(Math.round(leftX), y, Math.round(rightX), y, color);
+      lx = Math.round(leftX);
+      rx = Math.round(rightX);
+      gDrawFastHLine(lx, y, rx - lx + 1, color);
     }
   }
 }
@@ -575,11 +697,11 @@ var VENTS = [
 ];
 
 function computeArenaLayout() {
-  ARENA_TOP = HUD_H + 22;
+  ARENA_TOP = HUD_H + (SCREEN_H < 170 ? 14 : 22);
   ARENA_BOTTOM = SCREEN_H - 6;
   FRIDGE_X = 6;
   FRIDGE_W = Math.max(22, Math.min(30, (SCREEN_W * 0.09) | 0));
-  FRIDGE_H = Math.max(52, Math.min(74, ((ARENA_BOTTOM - ARENA_TOP) * 0.38) | 0));
+  FRIDGE_H = Math.max(44, Math.min(74, ((ARENA_BOTTOM - ARENA_TOP) * 0.44) | 0));
   FRIDGE_Y = ARENA_TOP + (((ARENA_BOTTOM - ARENA_TOP) - FRIDGE_H) >> 1);
 
   var midH = ARENA_BOTTOM - ARENA_TOP;
@@ -621,7 +743,6 @@ var oggy = {
 var tapTarget = { active: false, x: 0, y: 0 };
 var inputMove = { dx: 0, dy: 0 };
 
-// Cockroach types: 0 = Joey, 1 = Dee Dee, 2 = Marky
 var MAX_ROACHES = 6;
 var roaches = [];
 (function initRoaches() {
@@ -629,7 +750,7 @@ var roaches = [];
   for (i = 0; i < MAX_ROACHES; i++) {
     roaches.push({
       active: false, type: 0, x: 0, y: 0, vx: 0, vy: 0,
-      hp: 1, carrying: false, state: 0, // 0=toFridge, 1=fleeToVent
+      hp: 1, carrying: false, state: 0,
       ventIdx: 0, zigPhase: 0, flash: 0, peelTimer: 5.0
     });
   }
@@ -637,7 +758,6 @@ var roaches = [];
 
 var spawnTimer = 0.6;
 
-// Banana peels (Marky's trap)
 var MAX_PEELS = 2;
 var peels = [];
 (function initPeels() {
@@ -647,7 +767,6 @@ var peels = [];
   }
 })();
 
-// Particle pool
 var MAX_FX = 20;
 var fxPool = [];
 (function initFx() {
@@ -657,7 +776,6 @@ var fxPool = [];
   }
 })();
 
-// Floating popup pool
 var popups = [
   { active: false, x: 0, y: 0, txt: "", life: 0, color: C_GOLD },
   { active: false, x: 0, y: 0, txt: "", life: 0, color: C_GOLD },
@@ -768,7 +886,7 @@ function spawnRoach() {
   r.zigPhase = FM.random() * 6.28;
   r.flash = 0;
   r.peelTimer = 4.0 + FM.random() * 4.0;
-  r.hp = (rType === 0 && wave >= 3) ? 2 : 1; // Joey gets extra tough from Wave 3+
+  r.hp = (rType === 0 && wave >= 3) ? 2 : 1;
 }
 
 function spawnBananaPeel(x, y) {
@@ -842,7 +960,6 @@ function triggerSwat() {
           return;
         }
       } else {
-        // Knockback armored Joey
         r.flash = 0.25;
         r.x = clamp(r.x + 26, FRIDGE_X + FRIDGE_W + 10, SCREEN_W - 14);
         addScore(10);
@@ -887,7 +1004,6 @@ function updateSimulation(dt) {
   if (oggy.swatTimer > 0) oggy.swatTimer = Math.max(0, oggy.swatTimer - dt);
   if (oggy.swatCool > 0) oggy.swatCool = Math.max(0, oggy.swatCool - dt);
 
-  // Move Oggy
   if (oggy.slipTimer > 0) {
     oggy.slipTimer = Math.max(0, oggy.slipTimer - dt);
   } else {
@@ -921,7 +1037,6 @@ function updateSimulation(dt) {
     }
   }
 
-  // Check Bug Spray pickup
   if (!sprayPickup.active) {
     sprayPickup.timer -= dt;
     if (sprayPickup.timer <= 0) {
@@ -942,7 +1057,6 @@ function updateSimulation(dt) {
     }
   }
 
-  // Check Banana Peels
   for (i = 0; i < MAX_PEELS; i++) {
     if (!peels[i].active) continue;
     peels[i].life -= dt;
@@ -960,14 +1074,12 @@ function updateSimulation(dt) {
     }
   }
 
-  // Spawn cockroaches
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnRoach();
     spawnTimer = Math.max(0.75, 1.9 - wave * 0.16);
   }
 
-  // Update cockroaches & auto-swat assist when tapping directly on a roach
   var r, targetX, targetY, rdx, rdy, rDist, rSpeed, zig, autoSwatHit = false;
   var fridgeDoorX = FRIDGE_X + FRIDGE_W + 6;
   var fridgeMidY = FRIDGE_Y + (FRIDGE_H >> 1);
@@ -977,12 +1089,11 @@ function updateSimulation(dt) {
     if (!r.active) continue;
     if (r.flash > 0) r.flash = Math.max(0, r.flash - dt);
 
-    // Base speeds per character
-    if (r.type === 0) rSpeed = 62 + wave * 4.5;       // Joey (fast)
-    else if (r.type === 1) rSpeed = 48 + wave * 3.5;  // Dee Dee (steady fridge thief)
-    else rSpeed = 54 + wave * 4.0;                    // Marky (zigzags)
+    if (r.type === 0) rSpeed = 62 + wave * 4.5;
+    else if (r.type === 1) rSpeed = 48 + wave * 3.5;
+    else rSpeed = 54 + wave * 4.0;
 
-    if (r.carrying) rSpeed *= 0.88; // Slightly heavier carrying cake!
+    if (r.carrying) rSpeed *= 0.88;
 
     if (r.state === 0) {
       targetX = fridgeDoorX;
@@ -1006,7 +1117,6 @@ function updateSimulation(dt) {
       r.y = clamp(r.y, ARENA_TOP + 10, ARENA_BOTTOM - 10);
     }
 
-    // Marky drops Banana Peels on Wave 2+
     if (wave >= 2 && r.type === 2 && !r.carrying) {
       r.peelTimer -= dt;
       if (r.peelTimer <= 0) {
@@ -1015,7 +1125,6 @@ function updateSimulation(dt) {
       }
     }
 
-    // Reached Fridge
     if (r.state === 0 && r.x <= fridgeDoorX + 6) {
       if (snacks > 0) {
         snacks--;
@@ -1038,7 +1147,6 @@ function updateSimulation(dt) {
       }
     }
 
-    // Auto-swat if player tapped to move & reached swat range of a roach
     if (tapTarget.active && oggy.swatCool <= 0 && oggy.slipTimer <= 0) {
       var odx = r.x - oggy.x;
       var ody = r.y - oggy.y;
@@ -1057,17 +1165,19 @@ function updateSimulation(dt) {
 }
 
 /* ---------------------------------------------------------
-   6. CARTOON RENDERING (House, Fridge, Oggy, 3 Roaches)
+   6. CARTOON SLICED RENDERING (House, Fridge, Oggy, 3 Roaches)
    --------------------------------------------------------- */
-function drawBackground() {
-  // Mint wall strip + pink baseboard
-  gFillRect(0, HUD_H, SCREEN_W, ARENA_TOP - HUD_H - 4, C_WALL_MINT);
-  gFillRect(0, ARENA_TOP - 4, SCREEN_W, 4, C_BASEBOARD);
+function drawBackgroundSlice() {
+  if (curSliceY < ARENA_TOP) {
+    gFillRect(0, HUD_H, SCREEN_W, ARENA_TOP - HUD_H - 4, C_WALL_MINT);
+    gFillRect(0, ARENA_TOP - 4, SCREEN_W, 4, C_BASEBOARD);
+  }
 
-  // Checkered cartoon living-room floor
   var tileW = 24;
+  var sliceBot = curSliceY + curSliceH;
   var r, c, fy, fx, col;
   for (fy = ARENA_TOP; fy < SCREEN_H; fy += tileW) {
+    if (fy + tileW <= curSliceY || fy >= sliceBot) continue;
     r = ((fy - ARENA_TOP) / tileW) | 0;
     for (fx = 0; fx < SCREEN_W; fx += tileW) {
       c = (fx / tileW) | 0;
@@ -1076,41 +1186,44 @@ function drawBackground() {
     }
   }
 
-  // Oggy's Refrigerator (shakes when raided!)
-  var sh = (fridgeShake > 0) ? (((fridgeShake * 60) | 0) & 1 ? 2 : -2) : 0;
-  var fx0 = FRIDGE_X + sh;
-  var fy0 = FRIDGE_Y;
-  gFillRoundRect(fx0 + 2, fy0 + 2, FRIDGE_W, FRIDGE_H, 4, C_FRIDGE_SHD);
-  gFillRoundRect(fx0, fy0, FRIDGE_W, FRIDGE_H, 4, C_FRIDGE);
-  gDrawRoundRect(fx0, fy0, FRIDGE_W, FRIDGE_H, 4, C_FRIDGE_LINE);
-  // Freezer line + silver handles
-  var splitY = fy0 + ((FRIDGE_H * 0.34) | 0);
-  gDrawLine(fx0 + 2, splitY, fx0 + FRIDGE_W - 2, splitY, C_FRIDGE_LINE);
-  gFillRect(fx0 + FRIDGE_W - 5, fy0 + 6, 2, 10, C_FRIDGE_LINE);
-  gFillRect(fx0 + FRIDGE_W - 5, splitY + 6, 2, 14, C_FRIDGE_LINE);
+  if (FRIDGE_Y + FRIDGE_H + 4 >= curSliceY && FRIDGE_Y - 2 < sliceBot) {
+    var sh = (fridgeShake > 0) ? (((fridgeShake * 60) | 0) & 1 ? 2 : -2) : 0;
+    var fx0 = FRIDGE_X + sh;
+    var fy0 = FRIDGE_Y;
+    gFillRoundRect(fx0 + 2, fy0 + 2, FRIDGE_W, FRIDGE_H, 4, C_FRIDGE_SHD);
+    gFillRoundRect(fx0, fy0, FRIDGE_W, FRIDGE_H, 4, C_FRIDGE);
+    gDrawRoundRect(fx0, fy0, FRIDGE_W, FRIDGE_H, 4, C_FRIDGE_LINE);
 
-  // Snack count dots on fridge door
-  var s;
-  for (s = 0; s < 5; s++) {
-    gFillCircle(fx0 + 7 + (s % 2) * 7, splitY + 12 + ((s >> 1) * 10), 3, s < snacks ? C_FOOD : C_FRIDGE_SHD);
+    var splitY = fy0 + ((FRIDGE_H * 0.34) | 0);
+    gDrawFastHLine(fx0 + 2, splitY, FRIDGE_W - 4, C_FRIDGE_LINE);
+    gFillRect(fx0 + FRIDGE_W - 5, fy0 + 5, 2, Math.max(4, (FRIDGE_H * 0.2) | 0), C_FRIDGE_LINE);
+    gFillRect(fx0 + FRIDGE_W - 5, splitY + 5, 2, Math.max(6, (FRIDGE_H * 0.28) | 0), C_FRIDGE_LINE);
+
+    var s;
+    var dotGapY = Math.max(6, Math.floor((FRIDGE_H * 0.62 - 10) / 3));
+    for (s = 0; s < 5; s++) {
+      gFillCircle(fx0 + 7 + (s % 2) * 7, splitY + 7 + ((s >> 1) * dotGapY), 2, s < snacks ? C_FOOD : C_FRIDGE_SHD);
+    }
   }
 
-  // 3 Cockroach Vents on right wall
   var i, vx, vy;
   for (i = 0; i < 3; i++) {
     vx = VENTS[i].x - 4;
     vy = VENTS[i].y - 10;
+    if (vy + 20 < curSliceY || vy >= sliceBot) continue;
     gFillRoundRect(vx, vy, 14, 20, 3, C_VENT_BG);
     gDrawRoundRect(vx, vy, 14, 20, 3, C_VENT_RIM);
-    gDrawLine(vx + 2, vy + 6, vx + 11, vy + 6, C_VENT_RIM);
-    gDrawLine(vx + 2, vy + 10, vx + 11, vy + 10, C_VENT_RIM);
-    gDrawLine(vx + 2, vy + 14, vx + 11, vy + 14, C_VENT_RIM);
+    gDrawFastHLine(vx + 2, vy + 6, 10, C_VENT_RIM);
+    gDrawFastHLine(vx + 2, vy + 10, 10, C_VENT_RIM);
+    gDrawFastHLine(vx + 2, vy + 14, 10, C_VENT_RIM);
   }
 }
 
-function drawRoachSprite(r, now) {
+function drawRoachSlice(r, now) {
   var x = r.x | 0;
   var y = r.y | 0;
+  if (y + 14 < curSliceY || y - 14 >= curSliceY + curSliceH) return;
+
   var w = (r.type === 1) ? 11 : 9;
   var h = (r.type === 2) ? 6 : 7;
 
@@ -1118,65 +1231,54 @@ function drawRoachSprite(r, now) {
   if (r.flash > 0) {
     bodyC = C_WHITE; headC = C_WHITE; eye1C = C_BLACK; eye2C = C_BLACK;
   } else if (r.type === 0) {
-    // Joey: purple body, pink & yellow mismatched eyes
     bodyC = C_JOEY; headC = C_JOEY_HEAD; eye1C = C_PINK; eye2C = C_YELLOW;
   } else if (r.type === 1) {
-    // Dee Dee: plump blue/orange, green eyes
     bodyC = C_DEEDEE; headC = C_DEEDEE_BELLY; eye1C = C_OGGY_EYE; eye2C = C_OGGY_EYE;
   } else {
-    // Marky: green, pink eyes
     bodyC = C_MARKY; headC = C_MARKY_DARK; eye1C = C_PINK; eye2C = C_PINK;
   }
 
-  // Scurrying legs
   var step = (((now / 60) | 0) & 1) ? 2 : -2;
   gDrawLine(x - 4, y - h - 2 + step, x + 4, y + h + 2 - step, C_BLACK);
   gDrawLine(x, y - h - 3 - step, x, y + h + 3 + step, C_BLACK);
   gDrawLine(x + 4, y - h - 2 + step, x - 4, y + h + 2 - step, C_BLACK);
 
-  // Body & head
   gFillRoundRect(x - w, y - h, w * 2, h * 2, 4, bodyC);
   var dirSign = (r.state === 0) ? -1 : 1;
   gFillCircle(x + dirSign * (w - 2), y, 5, headC);
 
-  // Antennae
   gDrawLine(x + dirSign * (w + 1), y - 2, x + dirSign * (w + 7), y - 7 + step, C_BLACK);
   gDrawLine(x + dirSign * (w + 1), y + 2, x + dirSign * (w + 7), y + 7 - step, C_BLACK);
 
-  // Cartoon eyes
   gFillCircle(x + dirSign * (w - 1), y - 2, 2, eye1C);
   gFillCircle(x + dirSign * (w - 1), y + 2, 2, eye2C);
 
-  // Stolen snack riding on back
   if (r.carrying) {
     gFillCircle(x - dirSign * 3, y - h - 2, 4, C_FOOD_MEAT);
     gFillCircle(x - dirSign * 3, y - h - 3, 2, C_FOOD);
   }
 }
 
-function drawOggySprite(now) {
+function drawOggySlice(now) {
   var x = oggy.x | 0;
   var y = oggy.y | 0;
+  if (y + 36 < curSliceY || y - 36 >= curSliceY + curSliceH) return;
+
   var r = 11;
 
-  // Tall blue ears
   fillTri(x - 9, y - 4, x - 3, y - 9, x - 8, y - 18, C_OGGY_DARK);
   fillTri(x + 9, y - 4, x + 3, y - 9, x + 8, y - 18, C_OGGY_DARK);
 
-  // Blue head/body + white belly/muzzle
   gFillCircle(x, y, r, (sprayTimer > 0 && (((now / 90) | 0) & 1)) ? C_SWAT_GOLD : C_OGGY_BLUE);
   gFillCircle(x, y + 4, 6, C_WHITE);
 
-  // Big oval eyes
   gFillCircle(x - 4, y - 3, 3, C_WHITE);
   gFillCircle(x + 4, y - 3, 3, C_WHITE);
   gFillCircle(x - 4 + (oggy.faceX * 1.2), y - 3 + (oggy.faceY * 1.2), 1, C_OGGY_EYE);
   gFillCircle(x + 4 + (oggy.faceX * 1.2), y - 3 + (oggy.faceY * 1.2), 1, C_OGGY_EYE);
 
-  // Oggy's signature big red nose
   gFillCircle(x + oggy.faceX * 2, y + 1 + oggy.faceY, 4, C_OGGY_NOSE);
 
-  // Flyswatter
   var swingAng = 0;
   if (oggy.swatTimer > 0) {
     swingAng = FM.sin((oggy.swatTimer / 0.16) * 3.14159) * 1.1;
@@ -1190,7 +1292,6 @@ function drawOggySprite(now) {
   gFillRoundRect(hx - swRad, hy - swRad, swRad * 2, swRad * 2, 2, (sprayTimer > 0) ? C_SWAT_GOLD : C_SWAT_RED);
   gDrawRect(hx - swRad + 2, hy - swRad + 2, swRad * 2 - 4, swRad * 2 - 4, C_WHITE);
 
-  // Dizzy stars if slipped on banana peel
   if (oggy.slipTimer > 0) {
     var a1 = now * 0.014;
     gFillCircle(x + FM.cos(a1) * 12, y - 14, 2, C_YELLOW);
@@ -1199,23 +1300,24 @@ function drawOggySprite(now) {
 }
 
 function drawHUD() {
-  gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
-  gDrawLine(0, HUD_H - 1, SCREEN_W, HUD_H - 1, C_HUD_BDR);
+  if (curSliceY < HUD_H) {
+    gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
+    gDrawFastHLine(0, HUD_H - 1, SCREEN_W, C_HUD_BDR);
 
-  gFillRoundRect(4, 3, 20, 16, 4, C_HUD_BDR);
-  gDrawText("X", 11, 7, C_WHITE, C_HUD_BDR, 1);
+    gFillRoundRect(4, 3, 20, 16, 4, C_HUD_BDR);
+    gDrawText("X", 11, 7, C_WHITE, C_HUD_BDR, 1);
 
-  gFillRoundRect(27, 3, 18, 16, 4, showTouchDebug ? C_SWAT_RED : C_HUD_BDR);
-  gDrawText("?", 33, 7, C_WHITE, showTouchDebug ? C_SWAT_RED : C_HUD_BDR, 1);
+    gFillRoundRect(27, 3, 18, 16, 4, showTouchDebug ? C_SWAT_RED : C_HUD_BDR);
+    gDrawText("?", 33, 7, C_WHITE, showTouchDebug ? C_SWAT_RED : C_HUD_BDR, 1);
 
-  gDrawText("F:" + snacks, 50, 7, snacks > 1 ? C_FOOD : C_SWAT_RED, C_HUD_BG, 1);
-  gDrawText("W" + wave + ":" + waveSwats + "/" + waveGoal, 82, 7, C_CYAN, C_HUD_BG, 1);
+    gDrawText("F:" + snacks, 50, 7, snacks > 1 ? C_FOOD : C_SWAT_RED, C_HUD_BG, 1);
+    gDrawText("W" + wave + ":" + waveSwats + "/" + waveGoal, 80, 7, C_CYAN, C_HUD_BG, 1);
 
-  var scTxt = "S:" + score + " B:" + bestScore;
-  gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 6, 7, C_WHITE, C_HUD_BG, 1);
+    var scTxt = "S:" + score + " B:" + bestScore;
+    gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 6, 7, C_WHITE, C_HUD_BG, 1);
+  }
 
-  // Bottom-right manual SWAT button for touchscreen players
-  if (gameState === STATE_PLAY) {
+  if (gameState === STATE_PLAY && curSliceY + curSliceH > SCREEN_H - 28) {
     var sbX = SCREEN_W - 56;
     var sbY = SCREEN_H - 26;
     var sbCol = (sprayTimer > 0) ? C_SWAT_GOLD : C_SWAT_RED;
@@ -1227,11 +1329,9 @@ function drawHUD() {
 
 var lastRawTouch = { down: false, x: 0, y: 0 };
 
-function drawScene(now) {
-  beginFrame(C_FLOOR_A);
-  drawBackground();
+function renderSceneSlice(now) {
+  drawBackgroundSlice();
 
-  // Banana peels
   var i, pl;
   for (i = 0; i < MAX_PEELS; i++) {
     pl = peels[i];
@@ -1240,7 +1340,6 @@ function drawScene(now) {
     gDrawPixel(pl.x, pl.y - 5, C_BANANA_DARK);
   }
 
-  // Bug Spray pickup
   if (sprayPickup.active) {
     var spY = sprayPickup.y + FM.sin(now * 0.007) * 2;
     gFillRoundRect(sprayPickup.x - 6, spY - 8, 12, 16, 2, C_SPRAY_RED);
@@ -1248,20 +1347,16 @@ function drawScene(now) {
     gDrawText("!", sprayPickup.x - 2, spY - 4, C_YELLOW, C_SPRAY_RED, 1);
   }
 
-  // Tap target marker
   if (tapTarget.active && gameState === STATE_PLAY) {
     gFillCircle(tapTarget.x, tapTarget.y, 3, C_CYAN);
   }
 
-  // Cockroaches
   for (i = 0; i < MAX_ROACHES; i++) {
-    if (roaches[i].active) drawRoachSprite(roaches[i], now);
+    if (roaches[i].active) drawRoachSlice(roaches[i], now);
   }
 
-  // Oggy
-  drawOggySprite(now);
+  drawOggySlice(now);
 
-  // Particles & Popups
   var pt, pp;
   for (i = 0; i < MAX_FX; i++) {
     pt = fxPool[i];
@@ -1276,38 +1371,48 @@ function drawScene(now) {
 
   if (gameState === STATE_TITLE) {
     var tw = Math.min(SCREEN_W - 20, 226);
+    var th = Math.min(92, SCREEN_H - HUD_H - 8);
     var tx = (SCREEN_W - tw) >> 1;
-    var ty = (SCREEN_H - 92) >> 1;
-    gFillRoundRect(tx, ty, tw, 92, 10, C_HUD_BG);
-    gDrawRoundRect(tx, ty, tw, 92, 10, C_GOLD);
-    gDrawText("OGGY: ROACH RUSH", tx + ((tw - 128) >> 1), ty + 10, C_GOLD, C_HUD_BG, 2);
-    gDrawText("Guard Fridge! Tap Roaches to Swat", tx + ((tw - 204) >> 1), ty + 34, C_WHITE, C_HUD_BG, 1);
-    gDrawText("Keys/Trackball + 5/Space to Swat", tx + ((tw - 192) >> 1), ty + 48, C_CYAN, C_HUD_BG, 1);
-    gDrawText("Tap or Press 5 to Start", tx + ((tw - 138) >> 1), ty + 62, C_YELLOW, C_HUD_BG, 1);
-    gDrawText(touchModeLabel, tx + 10, ty + 77, C_VENT_RIM, C_HUD_BG, 1);
+    var ty = Math.max(HUD_H + 4, (SCREEN_H - th) >> 1);
+    if (ty + th > curSliceY && ty < curSliceY + curSliceH) {
+      gFillRoundRect(tx, ty, tw, th, 10, C_HUD_BG);
+      gDrawRoundRect(tx, ty, tw, th, 10, C_GOLD);
+      gDrawText("OGGY: ROACH RUSH", tx + ((tw - 128) >> 1), ty + 10, C_GOLD, C_HUD_BG, 2);
+      gDrawText("Guard Fridge! Tap Roaches to Swat", tx + ((tw - 204) >> 1), ty + 34, C_WHITE, C_HUD_BG, 1);
+      gDrawText("Keys/Trackball + 5/Space to Swat", tx + ((tw - 192) >> 1), ty + 48, C_CYAN, C_HUD_BG, 1);
+      gDrawText("Tap or Press 5 to Start", tx + ((tw - 138) >> 1), ty + 62, C_YELLOW, C_HUD_BG, 1);
+      gDrawText(touchModeLabel, tx + 10, ty + th - 15, C_VENT_RIM, C_HUD_BG, 1);
+    }
   } else if (gameState === STATE_WAVE_CLEAR) {
     var cw = 160;
     var cx = (SCREEN_W - cw) >> 1;
     var cy = (SCREEN_H - 40) >> 1;
-    gFillRoundRect(cx, cy, cw, 40, 8, C_HUD_BG);
-    gDrawRoundRect(cx, cy, cw, 40, 8, C_GOLD);
-    gDrawText("WAVE " + wave + " CLEAR!", cx + 28, cy + 13, C_GOLD, C_HUD_BG, 2);
+    if (cy + 40 > curSliceY && cy < curSliceY + curSliceH) {
+      gFillRoundRect(cx, cy, cw, 40, 8, C_HUD_BG);
+      gDrawRoundRect(cx, cy, cw, 40, 8, C_GOLD);
+      gDrawText("WAVE " + wave + " CLEAR!", cx + 28, cy + 13, C_GOLD, C_HUD_BG, 2);
+    }
   } else if (isPaused && gameState === STATE_PLAY) {
     var pw = 110;
     var pxx = (SCREEN_W - pw) >> 1;
     var pyy = (SCREEN_H - 34) >> 1;
-    gFillRoundRect(pxx, pyy, pw, 34, 8, C_HUD_BG);
-    gDrawRoundRect(pxx, pyy, pw, 34, 8, C_WHITE);
-    gDrawText("PAUSED", pxx + 30, pyy + 10, C_WHITE, C_HUD_BG, 2);
+    if (pyy + 34 > curSliceY && pyy < curSliceY + curSliceH) {
+      gFillRoundRect(pxx, pyy, pw, 34, 8, C_HUD_BG);
+      gDrawRoundRect(pxx, pyy, pw, 34, 8, C_WHITE);
+      gDrawText("PAUSED", pxx + 30, pyy + 10, C_WHITE, C_HUD_BG, 2);
+    }
   } else if (gameState === STATE_GAME_OVER) {
     var gw = Math.min(SCREEN_W - 24, 210);
     var gx2 = (SCREEN_W - gw) >> 1;
-    var gy2 = (SCREEN_H - 68) >> 1;
-    gFillRoundRect(gx2, gy2, gw, 68, 10, C_HUD_BG);
-    gDrawRoundRect(gx2, gy2, gw, 68, 10, C_SWAT_RED);
-    gDrawText("FRIDGE EMPTY! SCORE: " + score, gx2 + ((gw - 150) >> 1), gy2 + 14, C_WHITE, C_HUD_BG, 1);
-    gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 34, 96, 22, 6, C_GOLD);
-    gDrawText("PLAY AGAIN", gx2 + ((gw - 60) >> 1), gy2 + 41, C_BLACK, C_GOLD, 1);
+    var gy2 = Math.max(HUD_H + 4, (SCREEN_H - 68) >> 1);
+    if (gy2 + 68 > curSliceY && gy2 < curSliceY + curSliceH) {
+      var goTxt = "FRIDGE EMPTY! SCORE: " + score;
+      gFillRoundRect(gx2, gy2, gw, 68, 10, C_HUD_BG);
+      gDrawRoundRect(gx2, gy2, gw, 68, 10, C_SWAT_RED);
+      gDrawText(goTxt, gx2 + Math.max(6, ((gw - goTxt.length * 6) >> 1)), gy2 + 14, C_WHITE, C_HUD_BG, 1);
+      gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 34, 96, 22, 6, C_GOLD);
+      gDrawText("PLAY AGAIN", gx2 + ((gw - 60) >> 1), gy2 + 41, C_BLACK, C_GOLD, 1);
+    }
   }
 
   if (showTouchDebug) {
@@ -1317,8 +1422,30 @@ function drawScene(now) {
     var dbg = "D:" + (lastRawTouch.down ? 1 : 0) + " X:" + lastRawTouch.x + " Y:" + lastRawTouch.y + " " + touchDiscoveredKeys;
     gDrawText(dbg.slice(0, 48), 8, HUD_H + 17, C_CYAN, C_HUD_BG, 1);
   }
+}
 
-  endFrame();
+function drawScene(now) {
+  if (renderMode === "sprite") {
+    for (curSliceY = 0; curSliceY < SCREEN_H; curSliceY += SLICE_H) {
+      curSliceH = Math.min(SLICE_H, SCREEN_H - curSliceY);
+      G.bindSprite(true);
+      G.fillScreen(C_FLOOR_A);
+      renderSceneSlice(now);
+      G.bindSprite(false);
+      G.pushSprite(0, curSliceY);
+    }
+  } else if (renderMode === "k3d") {
+    curSliceY = 0;
+    curSliceH = SCREEN_H;
+    Kryon3D.clear(C_FLOOR_A);
+    renderSceneSlice(now);
+    Kryon3D.render(0, 0);
+  } else {
+    curSliceY = 0;
+    curSliceH = SCREEN_H;
+    G.fillScreen(C_FLOOR_A);
+    renderSceneSlice(now);
+  }
 }
 
 /* ---------------------------------------------------------
@@ -1329,7 +1456,6 @@ var lastTouchDownTime = 0;
 var keyHoldTimer = 0;
 
 function handleInput(now, dt) {
-  // Decay keyboard/trackball pulse movement cleanly
   if (keyHoldTimer > 0) {
     keyHoldTimer -= dt;
     if (keyHoldTimer <= 0) {
@@ -1366,7 +1492,6 @@ function handleInput(now, dt) {
         return;
       }
 
-      // Bottom-right SWAT button
       if (gameState === STATE_PLAY && tx >= SCREEN_W - 60 && ty >= SCREEN_H - 30) {
         triggerSwat();
         return;
@@ -1374,6 +1499,10 @@ function handleInput(now, dt) {
     }
 
     if (gameState === STATE_PLAY && !isPaused && ty > HUD_H + 4) {
+      if (tx >= SCREEN_W - 60 && ty >= SCREEN_H - 30) {
+        triggerSwat();
+        return;
+      }
       inputMove.dx = 0;
       inputMove.dy = 0;
       tapTarget.active = true;
@@ -1384,7 +1513,6 @@ function handleInput(now, dt) {
     touchWasDown = false;
   }
 
-  // Trackball
   var tb = halReadTrackball();
   if (tb.dx !== 0 || tb.dy !== 0 || tb.click) {
     if (tb.dx !== 0 || tb.dy !== 0) {
@@ -1400,25 +1528,25 @@ function handleInput(now, dt) {
     }
   }
 
-  // Keyboard / T9
   var key = halReadKey();
   if (key) {
-    if (key === "q" || key === "Q" || key === "Escape" || key === "ESC") {
+    var low = key.toLowerCase();
+    if (low === "q" || low === "escape" || low === "esc" || key === "\x1b") {
       shouldExit = true; return;
     }
-    if (key === "i" || key === "I") {
+    if (low === "i") {
       showTouchDebug = !showTouchDebug; return;
     }
-    if (key === "p" || key === "P") {
+    if (low === "p") {
       if (gameState === STATE_PLAY) isPaused = !isPaused;
       return;
     }
 
     var kdx = 0, kdy = 0;
-    if (key === "2" || key === "w" || key === "W" || key === "UP" || key === "ArrowUp") kdy = -1;
-    else if (key === "8" || key === "s" || key === "S" || key === "DOWN" || key === "ArrowDown") kdy = 1;
-    else if (key === "4" || key === "a" || key === "A" || key === "LEFT" || key === "ArrowLeft") kdx = -1;
-    else if (key === "6" || key === "d" || key === "D" || key === "RIGHT" || key === "ArrowRight") kdx = 1;
+    if (key === "2" || low === "w" || low === "up" || low === "arrowup" || low === "key_up") kdy = -1;
+    else if (key === "8" || low === "s" || low === "down" || low === "arrowdown" || low === "key_down") kdy = 1;
+    else if (key === "4" || low === "a" || low === "left" || low === "arrowleft" || low === "key_left") kdx = -1;
+    else if (key === "6" || low === "d" || low === "right" || low === "arrowright" || low === "key_right") kdx = 1;
 
     if (kdx !== 0 || kdy !== 0) {
       if (gameState === STATE_TITLE) startNewGame();
@@ -1429,11 +1557,11 @@ function handleInput(now, dt) {
       return;
     }
 
-    if (key === "5" || key === "Enter" || key === "\n" || key === "\r" || key === " " || key === "*") {
+    if (key === "5" || low === "enter" || low === "return" || low === "space" || key === "\n" || key === "\r" || key === " " || key === "*") {
       if (gameState === STATE_TITLE || gameState === STATE_GAME_OVER) startNewGame();
       else if (isPaused) isPaused = false;
       else triggerSwat();
-    } else if (key === "r" || key === "R" || key === "#") {
+    } else if (low === "r" || key === "#") {
       startNewGame();
     }
   }
@@ -1450,7 +1578,7 @@ function main() {
   setupWave(1);
 
   var prevTime = nowMs();
-  var now, dt;
+  var now, dt, frameTime;
 
   while (!shouldExit) {
     now = nowMs();
@@ -1465,10 +1593,14 @@ function main() {
     updateSimulation(dt);
     drawScene(now);
 
-    System.delay(16);
+    frameTime = nowMs() - now;
+    System.delay((frameTime >= 0 && frameTime < 16) ? (16 - frameTime) : 2);
   }
 
   releaseDoubleBuffer();
+  if (typeof System !== "undefined" && typeof System.exit === "function") {
+    System.exit();
+  }
 }
 
 main();
