@@ -39,7 +39,7 @@
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Stopwatch/app.json",
       "meta_sha256": "c11f5d36048d3fd2930a725ff921816accb404d56ddbe147a82a702fb7e1ae2d",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Stopwatch/main.js",
-      "app_sha256": "1b906697cae28b9af0a813a34c3ce01dd9c7c550637b2fb4047f2bd5875ea6ec",
+      "app_sha256": "c0fa435540b491ea89ec19bc5068ff0982dd5fb40f1bc348173e5f2a9e779d5f",
       "api": 1
     },
     "Advanced File Manager": {
