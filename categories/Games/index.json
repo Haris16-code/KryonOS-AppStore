@@ -63,9 +63,9 @@
       "app_sha256": "4494188dbeb5b3d7c3000c4daeee7e345872f569780027145364bbb822317ff9",
       "api": 1
     },
-    "Penalty Strike Pro": {
+    "Penalty Strike": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/penalty-strikes/app.json",
-      "meta_sha256": "302d07b20bf9e100059b21fa9a2ff1f875a46bce3609c7403553c26eca15da3e",
+      "meta_sha256": "e50696d987d74a03522f8203165356e2ba862371a13a2cf5cc5f3dbe26ea2fa7",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/penalty-strikes/main.js",
       "app_sha256": "e5d5da1212e98103e236f00b3892f2b0db3106de9be5d89dcce84eea8a81c462",
       "api": 3
