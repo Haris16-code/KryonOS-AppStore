@@ -74,7 +74,7 @@
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/sector9/app.json",
       "meta_sha256": "24ff10d7de0fa05d4dfcedc41585fa98c63adddc414e33d9fe9f536fb8682b49",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/sector9/main.js",
-      "app_sha256": "a8e0bfe902106e1a2fbc15949167e0a916bc341f3e1c3282b19a808b61c1eb2a",
+      "app_sha256": "97f0831701dc1bdcb4154d12889bc3c88257f674ef762a46cd313f66198e6370",
       "api": 1
     },
     "Snake": {
