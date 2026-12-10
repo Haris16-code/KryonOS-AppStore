@@ -16,7 +16,7 @@
     },
     "Bubble Shooter": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble_shooter/app.json",
-      "meta_sha256": "79a6c596e1b17493e3919790bdf8f048d859d17a8337bd39034af34186fb10d4",
+      "meta_sha256": "f95c6689a8bc901da886bfcd90005c67427d44ad8db0b0ce7b8e07e7ac5f106a",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble_shooter/main.js",
       "app_sha256": "b18859767797595f6d2ca283e036dba0df4e5dca2176fb217c19e0ea79819503",
       "api": 1
