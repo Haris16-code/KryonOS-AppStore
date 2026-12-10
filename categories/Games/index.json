@@ -51,7 +51,7 @@
     },
     "Oggy: Rocket Chase": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-rocket-chase/app.json",
-      "meta_sha256": "e9073503ec6ef9866eb2936305451e845bbc6cf64b323ff9610aa9d502b96948",
+      "meta_sha256": "493e64ed1f3cdfa798a8640c1fc17393a7efa41f2b35aaa1d5167b4043caf20c",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-rocket-chase/main.js",
       "app_sha256": "93d15fa0782f326f57b79c72baa4aba79fec5fcefb73acb7e614600b72812d5d",
       "api": 1
