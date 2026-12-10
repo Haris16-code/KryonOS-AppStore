@@ -23,7 +23,7 @@
     },
     "OmniDict": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/OmniDict/app.json",
-      "meta_sha256": "561c4f7ce4b91b3edd121faeacef4f10ab2d75109d98546322d142b177052c89",
+      "meta_sha256": "b7183332abc39253c2fc24f8946949f81641ebe09dfb81bc31ffd121dcb0edc5",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/OmniDict/main.js",
       "app_sha256": "f5766eeccc50b445bdaa4495531b8c6b9fc87faf7d90ad7817d9de3d01fb4dab",
       "api": 1
