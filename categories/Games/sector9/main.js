@@ -11,13 +11,14 @@ var GLOBAL_OBJ = (function () { return this; })();
 
 var SCREEN_W = 320;
 var SCREEN_H = 240;
+var SLICE_H = 30;
 var HUD_H = 22;
 
 var CLIP_X0 = 0;
 var CLIP_X1 = SCREEN_W - 1;
 
 /* ---------------------------------------------------------
-   1. RUNTIME & HAL AUTO-DISCOVERY ADAPTER
+   1. RUNTIME & HAL ADAPTER (System.getTouch First)
    --------------------------------------------------------- */
 var touchModeLabel = "T:NONE";
 var touchDiscoveredKeys = "";
@@ -33,6 +34,18 @@ function nowMs() {
 }
 
 function halInitScreenSize() {
+  if (typeof System !== "undefined") {
+    if (typeof System.screenWidth === "function" && typeof System.screenHeight === "function") {
+      var sw = System.screenWidth();
+      var sh = System.screenHeight();
+      if (sw >= 64 && sh >= 64) {
+        SCREEN_W = sw | 0;
+        SCREEN_H = sh | 0;
+        CLIP_X1 = SCREEN_W - 1;
+        return;
+      }
+    }
+  }
   var objs = [];
   if (typeof Display !== "undefined") objs.push(Display);
   if (typeof Device !== "undefined") objs.push(Device);
@@ -64,7 +77,7 @@ function halInitScreenSize() {
   }
 }
 
-var _flagKeys = ["pressed", "touched", "down", "isTouched", "isPressed", "active", "valid", "state", "status", "isDown", "hit"];
+var _flagKeys = ["touched", "pressed", "down", "isTouched", "isPressed", "active", "valid", "state", "status", "isDown", "hit"];
 
 function parseTouchResult(res, out) {
   if (!res || typeof res !== "object") return false;
@@ -97,8 +110,10 @@ function parseTouchResult(res, out) {
     k = _flagKeys[i];
     if (typeof res[k] !== "undefined") {
       hasFlag = true;
-      if (res[k]) isDown = true;
-      break;
+      if (res[k]) {
+        isDown = true;
+        break;
+      }
     }
   }
 
@@ -202,8 +217,8 @@ function tryBindTouchCallback(obj, label) {
           if (typeof a === "object" && a) {
             _cbTouch.x = a.x || 0;
             _cbTouch.y = a.y || 0;
-            _cbTouch.active = (typeof a.pressed !== "undefined") ? !!a.pressed :
-              ((typeof a.touched !== "undefined") ? !!a.touched : true);
+            _cbTouch.active = (typeof a.touched !== "undefined") ? !!a.touched :
+              ((typeof a.pressed !== "undefined") ? !!a.pressed : true);
           } else if (typeof a === "number" && typeof b === "number") {
             _cbTouch.x = a;
             _cbTouch.y = b;
@@ -237,31 +252,39 @@ function scanObjectKeys(obj, prefix, outArr) {
 function discoverHAL() {
   halInitScreenSize();
 
-  var candidates = [];
-  if (typeof Touch !== "undefined") candidates.push({ obj: Touch, name: "Touch", generic: true });
-  if (typeof System !== "undefined" && typeof System.touch !== "undefined") candidates.push({ obj: System.touch, name: "Sys.touch", generic: true });
-  if (typeof Input !== "undefined") candidates.push({ obj: Input, name: "Input", generic: true });
-  if (typeof System !== "undefined" && typeof System.input !== "undefined") candidates.push({ obj: System.input, name: "Sys.input", generic: true });
-  if (typeof System !== "undefined") candidates.push({ obj: System, name: "System", generic: false });
-  if (typeof Display !== "undefined") candidates.push({ obj: Display, name: "Display", generic: false });
+  if (typeof System !== "undefined" && typeof System.getTouch === "function") {
+    touchModeLabel = "System.getTouch";
+  } else {
+    var candidates = [];
+    if (typeof Touch !== "undefined") candidates.push({ obj: Touch, name: "Touch", generic: true });
+    if (typeof System !== "undefined" && typeof System.touch !== "undefined") candidates.push({ obj: System.touch, name: "Sys.touch", generic: true });
+    if (typeof Input !== "undefined") candidates.push({ obj: Input, name: "Input", generic: true });
+    if (typeof System !== "undefined" && typeof System.input !== "undefined") candidates.push({ obj: System.input, name: "Sys.input", generic: true });
+    if (typeof System !== "undefined") candidates.push({ obj: System, name: "System", generic: false });
+    if (typeof Display !== "undefined") candidates.push({ obj: Display, name: "Display", generic: false });
 
-  var genericFns = ["getTouch", "readTouch", "getTouchPoint", "getPoint", "getXY", "getState", "read", "get", "poll", "sample", "touch"];
-  var specificFns = ["getTouch", "readTouch", "getTouchPoint", "pollTouch", "touch"];
+    var genericFns = ["getTouch", "readTouch", "getTouchPoint", "getPoint", "getXY", "getState", "read", "get", "poll", "sample", "touch"];
+    var specificFns = ["getTouch", "readTouch", "getTouchPoint", "pollTouch", "touch"];
 
-  var i, c, fn;
-  for (i = 0; i < candidates.length; i++) {
-    c = candidates[i];
-    fn = tryBindPointTouch(c.obj, c.name, c.generic ? genericFns : specificFns);
-    if (fn) { _touchReaderFn = fn; break; }
-    fn = tryBindPairedTouch(c.obj, c.name);
-    if (fn) { _touchReaderFn = fn; break; }
-  }
+    var i, c, fn;
+    for (i = 0; i < candidates.length; i++) {
+      c = candidates[i];
+      fn = tryBindPointTouch(c.obj, c.name, c.generic ? genericFns : specificFns);
+      if (fn) { _touchReaderFn = fn; break; }
+      fn = tryBindPairedTouch(c.obj, c.name);
+      if (fn) { _touchReaderFn = fn; break; }
+    }
 
-  var cbAttached = false;
-  for (i = 0; i < candidates.length; i++) {
-    if (tryBindTouchCallback(candidates[i].obj, candidates[i].name)) {
-      cbAttached = true;
-      break;
+    var cbAttached = false;
+    for (i = 0; i < candidates.length; i++) {
+      if (tryBindTouchCallback(candidates[i].obj, candidates[i].name)) {
+        cbAttached = true;
+        break;
+      }
+    }
+
+    if (!_touchReaderFn && !cbAttached) {
+      touchModeLabel = "T:NONE";
     }
   }
 
@@ -272,50 +295,84 @@ function discoverHAL() {
   if (typeof Display !== "undefined") scanObjectKeys(Display, "D:", found);
   if (typeof Input !== "undefined") scanObjectKeys(Input, "I:", found);
   touchDiscoveredKeys = found.slice(0, 6).join(" ");
-
-  if (!_touchReaderFn && !cbAttached) {
-    touchModeLabel = found.length > 0 ? ("?" + found[0]) : "T:NONE";
-  }
 }
 
 function halReadTouch(now) {
   _touchState.pressed = false;
+
+  if (typeof System !== "undefined" && typeof System.getTouch === "function") {
+    try {
+      var t = System.getTouch();
+      if (t && typeof t === "object") {
+        if (t.touched || t.pressed || t.down || t.isTouched || t.isPressed) {
+          _touchState.pressed = true;
+          _touchState.x = Number(t.x) || 0;
+          _touchState.y = Number(t.y) || 0;
+          return _touchState;
+        }
+        return _touchState;
+      }
+    } catch (e) {}
+  }
+
   if (_touchReaderFn) {
     try {
       if (_touchReaderFn(_touchState)) return _touchState;
     } catch (e) {}
   }
+
   if (_cbTouch.active && (now - _cbTouch.ts) < 250) {
     _touchState.pressed = true;
     _touchState.x = _cbTouch.x;
     _touchState.y = _cbTouch.y;
     return _touchState;
   }
+
   return _touchState;
 }
 
 function halReadKey() {
-  var k = null;
+  var ev = null;
   if (typeof Keyboard !== "undefined") {
-    if (typeof Keyboard.read === "function") k = Keyboard.read();
-    else if (typeof Keyboard.getKey === "function") k = Keyboard.getKey();
+    if (typeof Keyboard.isAvailable === "function" && !Keyboard.isAvailable()) {
+      return "";
+    }
+    if (typeof Keyboard.getEvent === "function") {
+      ev = Keyboard.getEvent();
+      if (!ev) return "";
+      if (typeof ev === "object") {
+        if (ev.char && ev.char.length === 1) {
+          var cc = ev.char.charCodeAt(0);
+          if (cc >= 32 && cc < 127) return ev.char;
+        }
+        if (ev.name) return String(ev.name);
+        if (ev.char && ev.char.length > 0 && ev.char.charCodeAt(0) > 0) return String(ev.char);
+        if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
+        return "";
+      }
+      return String(ev);
+    }
+    if (typeof Keyboard.read === "function") ev = Keyboard.read();
+    else if (typeof Keyboard.getKey === "function") ev = Keyboard.getKey();
     else if (typeof Keyboard.available === "function" && Keyboard.available()) {
-      k = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
+      ev = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
     }
   } else if (typeof System !== "undefined" && typeof System.getKey === "function") {
-    k = System.getKey();
+    ev = System.getKey();
   }
-  if (!k) return "";
-  if (typeof k === "object") {
-    if (k.key) return String(k.key);
-    if (k.char) return String(k.char);
-    if (typeof k.code === "number" && k.code > 0) return String.fromCharCode(k.code);
+  if (!ev) return "";
+  if (typeof ev === "object") {
+    if (ev.name) return String(ev.name);
+    if (ev.key) return String(ev.key);
+    if (ev.char) return String(ev.char);
+    if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
     return "";
   }
-  return String(k);
+  return String(ev);
 }
 
 var _tbState = { dx: 0, dy: 0, click: false };
+var _tbClickWasDown = false;
 
 function halReadTrackball() {
   _tbState.dx = 0;
@@ -323,27 +380,45 @@ function halReadTrackball() {
   _tbState.click = false;
   if (typeof Trackball === "undefined") return _tbState;
 
-  var r = null;
-  if (typeof Trackball.read === "function") r = Trackball.read();
-  else if (typeof Trackball.get === "function") r = Trackball.get();
-  else if (typeof Trackball.poll === "function") r = Trackball.poll();
+  var rawClick = false;
 
-  if (r) {
-    if (r.up) _tbState.dy = -1;
-    else if (r.down) _tbState.dy = 1;
-    else if (typeof r.dy === "number") _tbState.dy = r.dy;
+  if (typeof Trackball.getDelta === "function") {
+    var d = Trackball.getDelta();
+    if (d) {
+      if (typeof d.dx === "number") _tbState.dx = d.dx;
+      if (typeof d.dy === "number") _tbState.dy = d.dy;
+    }
+    if (typeof Trackball.isClicked === "function") {
+      rawClick = !!Trackball.isClicked();
+    }
+  } else {
+    var r = null;
+    if (typeof Trackball.read === "function") r = Trackball.read();
+    else if (typeof Trackball.get === "function") r = Trackball.get();
+    else if (typeof Trackball.poll === "function") r = Trackball.poll();
 
-    if (r.left) _tbState.dx = -1;
-    else if (r.right) _tbState.dx = 1;
-    else if (typeof r.dx === "number") _tbState.dx = r.dx;
+    if (r) {
+      if (r.up) _tbState.dy = -1;
+      else if (r.down) _tbState.dy = 1;
+      else if (typeof r.dy === "number") _tbState.dy = r.dy;
 
-    _tbState.click = !!(r.click || r.enter || r.pressed);
+      if (r.left) _tbState.dx = -1;
+      else if (r.right) _tbState.dx = 1;
+      else if (typeof r.dx === "number") _tbState.dx = r.dx;
+
+      rawClick = !!(r.click || r.enter || r.pressed);
+    }
   }
+
+  if (rawClick && !_tbClickWasDown) {
+    _tbState.click = true;
+  }
+  _tbClickWasDown = rawClick;
   return _tbState;
 }
 
 /* ---------------------------------------------------------
-   2. MATH, ARMY & BUNKER PALETTES, DOUBLE-BUFFER GRAPHICS
+   2. MATH, ARMY & BUNKER PALETTES, SLICED DOUBLE-BUFFER
    --------------------------------------------------------- */
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -408,7 +483,6 @@ var C_GUN_DARK     = rgb565(36, 42, 54);
 var C_GUN_COIL     = rgb565(74, 222, 255);
 var C_MUZZLE       = rgb565(255, 226, 84);
 
-// Human Army Soldier Colors
 var C_ARMY_OLIVE   = rgb565(84, 108, 54);
 var C_ARMY_OLIVE_DK= rgb565(54, 72, 34);
 var C_ARMY_VEST    = rgb565(62, 74, 46);
@@ -437,19 +511,23 @@ var C_BLACK        = rgb565(12, 14, 20);
 var C_RING_BG      = rgb565(172, 198, 242);
 
 var renderMode = "direct";
+var curSliceY = 0;
+var curSliceH = 240;
 
 function initDoubleBuffer() {
-  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
-    if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
-      renderMode = "k3d";
-      return;
-    }
-  }
-  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function") {
+  var bufH = Math.min(SLICE_H, SCREEN_H);
+  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function" && typeof G.pushSprite === "function") {
     try {
-      if (G.createSprite(SCREEN_W, SCREEN_H)) {
-        G.bindSprite(true);
+      if (G.createSprite(SCREEN_W, bufH)) {
         renderMode = "sprite";
+        return;
+      }
+    } catch (e) {}
+  }
+  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
+    try {
+      if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
+        renderMode = "k3d";
         return;
       }
     } catch (e) {}
@@ -458,36 +536,55 @@ function initDoubleBuffer() {
 }
 
 function releaseDoubleBuffer() {
-  if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
-    Kryon3D.end();
-  } else if (renderMode === "sprite" && typeof G.bindSprite === "function") {
+  if (renderMode === "sprite" && typeof G.bindSprite === "function") {
     G.bindSprite(false);
+    if (typeof G.deleteSprite === "function") {
+      try { G.deleteSprite(); } catch (e) {}
+    }
+  } else if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
+    Kryon3D.end();
   }
 }
 
-function beginFrame(bgColor) {
-  if (renderMode === "k3d") Kryon3D.clear(bgColor);
-  else G.fillScreen(bgColor);
-}
-
-function endFrame() {
-  if (renderMode === "k3d") Kryon3D.render(0, 0);
-  else if (renderMode === "sprite" && typeof G.pushSprite === "function") G.pushSprite(0, 0);
-}
-
 function gDrawPixel(x, y, c) {
-  x = x | 0; y = y | 0;
-  if (x < CLIP_X0 || x > CLIP_X1 || y < 0 || y >= SCREEN_H) return;
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  if (x < CLIP_X0 || x > CLIP_X1 || y < 0 || y >= curSliceH) return;
   G.drawPixel(x, y, c);
 }
 
+function gDrawFastHLine(x, y, w, c) {
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  w = w | 0;
+  if (y < 0 || y >= curSliceH || w <= 0) return;
+  if (x < CLIP_X0) { w -= (CLIP_X0 - x); x = CLIP_X0; }
+  if (x + w - 1 > CLIP_X1) w = CLIP_X1 - x + 1;
+  if (w <= 0) return;
+  if (typeof G.drawFastHLine === "function") {
+    G.drawFastHLine(x, y, w, c);
+  } else if (typeof G.fillRect === "function") {
+    G.fillRect(x, y, w, 1, c);
+  } else {
+    G.drawLine(x, y, x + w - 1, y, c);
+  }
+}
+
 function gDrawLine(x0, y0, x1, y1, c) {
-  G.drawLine(x0 | 0, y0 | 0, x1 | 0, y1 | 0, c);
+  var iy0 = y0 | 0;
+  var iy1 = y1 | 0;
+  var minY = iy0 < iy1 ? iy0 : iy1;
+  var maxY = iy0 > iy1 ? iy0 : iy1;
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+  G.drawLine(x0 | 0, iy0 - curSliceY, x1 | 0, iy1 - curSliceY, c);
 }
 
 function gFillRect(x, y, w, h, c) {
   if (w <= 0 || h <= 0) return;
-  G.fillRect(x | 0, y | 0, w | 0, h | 0, c);
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
+  G.fillRect(x | 0, iy - curSliceY, w | 0, ih, c);
 }
 
 function drawClippedRect(x, y, w, h, c) {
@@ -500,63 +597,82 @@ function drawClippedRect(x, y, w, h, c) {
 function gDrawRect(x, y, w, h, c) {
   x = x | 0; y = y | 0; w = w | 0; h = h | 0;
   if (w <= 0 || h <= 0) return;
+  if (y + h <= curSliceY || y >= curSliceY + curSliceH) return;
   if (typeof G.drawRect === "function") {
-    G.drawRect(x, y, w, h, c);
+    G.drawRect(x, y - curSliceY, w, h, c);
   } else {
-    gDrawLine(x, y, x + w - 1, y, c);
-    gDrawLine(x, y + h - 1, x + w - 1, y + h - 1, c);
+    gDrawFastHLine(x, y, w, c);
+    gDrawFastHLine(x, y + h - 1, w, c);
     gDrawLine(x, y, x, y + h - 1, c);
     gDrawLine(x + w - 1, y, x + w - 1, y + h - 1, c);
   }
 }
 
 function gDrawRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.drawRoundRect === "function") {
-    G.drawRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.drawRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gDrawRect(x, y, w, h, c);
+    gDrawRect(x, iy, w, ih, c);
   }
 }
 
 function gFillRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.fillRoundRect === "function") {
-    G.fillRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.fillRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gFillRect(x, y, w, h, c);
+    gFillRect(x, iy, w, ih, c);
   }
 }
 
 function gFillCircle(x, y, r, c) {
   r = r | 0;
   if (r <= 0) { gDrawPixel(x, y, c); return; }
-  G.fillCircle(x | 0, y | 0, r, c);
+  var iy = y | 0;
+  if (iy + r < curSliceY || iy - r >= curSliceY + curSliceH) return;
+  G.fillCircle(x | 0, iy - curSliceY, r, c);
 }
 
 function drawClippedCircle(cx, cy, r, c) {
   var ir = Math.round(r);
   if (ir <= 0) { gDrawPixel(cx, cy, c); return; }
+  var icy = Math.round(cy);
+  if (icy + ir < curSliceY || icy - ir >= curSliceY + curSliceH) return;
+
   if (CLIP_X0 <= 0 && CLIP_X1 >= SCREEN_W - 1) {
     gFillCircle(cx, cy, ir, c);
     return;
   }
-  var icx = Math.round(cx), icy = Math.round(cy);
-  var dy, py, dx, x0, x1;
-  for (dy = -ir; dy <= ir; dy++) {
-    py = icy + dy;
-    if (py < HUD_H || py >= SCREEN_H) continue;
+  var icx = Math.round(cx);
+  var yStart = Math.max(Math.max(HUD_H, curSliceY), icy - ir);
+  var yEnd = Math.min(curSliceY + curSliceH - 1, icy + ir);
+  var py, dy, dx, x0, x1;
+  for (py = yStart; py <= yEnd; py++) {
+    dy = py - icy;
     dx = Math.round(FM.sqrt(Math.max(0, ir * ir - dy * dy)));
     x0 = Math.max(CLIP_X0, icx - dx);
     x1 = Math.min(CLIP_X1, icx + dx);
-    if (x1 >= x0) gDrawLine(x0, py, x1, py, c);
+    if (x1 >= x0) gDrawFastHLine(x0, py, x1 - x0 + 1, c);
   }
 }
 
 function gDrawText(txt, x, y, fg, bg, font) {
+  var f = font || 1;
+  var ch = (f === 2) ? 20 : 12;
+  var iy = y | 0;
+  if (iy + ch < curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.setTextColor === "function") {
     if (typeof bg === "number" && bg >= 0) G.setTextColor(fg, bg);
     else G.setTextColor(fg);
   }
-  G.drawString(String(txt), x | 0, y | 0, font || 1);
+  G.drawString(String(txt), x | 0, iy - curSliceY, f);
 }
 
 var _qx = [0, 0, 0, 0];
@@ -573,10 +689,22 @@ function fillQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
     if (_qy[i] < minY) minY = _qy[i];
     if (_qy[i] > maxY) maxY = _qy[i];
   }
-  var yStart = Math.max(HUD_H, Math.floor(minY));
-  var yEnd = Math.min(SCREEN_H - 1, Math.ceil(maxY));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
 
-  var y, j, leftX, rightX, ix, yA, yB;
+  if (CLIP_X0 <= 0 && CLIP_X1 >= SCREEN_W - 1 && typeof G.fillTriangle === "function") {
+    var gy0 = (y0 | 0) - curSliceY;
+    var gy1 = (y1 | 0) - curSliceY;
+    var gy2 = (y2 | 0) - curSliceY;
+    var gy3 = (y3 | 0) - curSliceY;
+    G.fillTriangle(x0 | 0, gy0, x1 | 0, gy1, x2 | 0, gy2, color);
+    G.fillTriangle(x0 | 0, gy0, x2 | 0, gy2, x3 | 0, gy3, color);
+    return;
+  }
+
+  var yStart = Math.max(Math.max(HUD_H, curSliceY), Math.floor(minY));
+  var yEnd = Math.min(curSliceY + curSliceH - 1, Math.ceil(maxY));
+
+  var y, j, leftX, rightX, ix, yA, yB, lx, rx;
   for (y = yStart; y <= yEnd; y++) {
     leftX = 99999;
     rightX = -99999;
@@ -593,16 +721,34 @@ function fillQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
       if (rightX < CLIP_X0 || leftX > CLIP_X1) continue;
       if (leftX < CLIP_X0) leftX = CLIP_X0;
       if (rightX > CLIP_X1) rightX = CLIP_X1;
-      gDrawLine(Math.round(leftX), y, Math.round(rightX), y, color);
+      lx = Math.round(leftX);
+      rx = Math.round(rightX);
+      gDrawFastHLine(lx, y, rx - lx + 1, color);
     }
   }
 }
 
 function fillTri(x0, y0, x1, y1, x2, y2, color) {
+  var minY = Math.min(y0, Math.min(y1, y2));
+  var maxY = Math.max(y0, Math.max(y1, y2));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+  if (CLIP_X0 <= 0 && CLIP_X1 >= SCREEN_W - 1 && typeof G.fillTriangle === "function") {
+    G.fillTriangle(
+      x0 | 0, (y0 | 0) - curSliceY,
+      x1 | 0, (y1 | 0) - curSliceY,
+      x2 | 0, (y2 | 0) - curSliceY,
+      color
+    );
+    return;
+  }
   fillQuad(x0, y0, x1, y1, x2, y2, x2, y2, color);
 }
 
 function drawLimb(ax, ay, bx, by, wA, wB, col) {
+  var minY = (ay < by ? ay : by) - Math.max(wA, wB) - 1;
+  var maxY = (ay > by ? ay : by) + Math.max(wA, wB) + 1;
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+
   var dx = bx - ax;
   var dy = by - ay;
   var len = FM.sqrt(dx * dx + dy * dy);
@@ -625,23 +771,39 @@ function drawLimb(ax, ay, bx, by, wA, wB, col) {
 
 function drawClippedEllipse(cx, cy, rx, ry, color) {
   var iry = Math.round(ry);
-  if (iry <= 0 || rx <= 0) return;
-  var icx = Math.round(cx), icy = Math.round(cy);
-  var dy, py, norm, sq, dx, x0, x1;
-  for (dy = -iry; dy <= iry; dy++) {
-    py = icy + dy;
-    if (py < HUD_H || py >= SCREEN_H) continue;
+  var irx = Math.round(rx);
+  if (iry <= 0 || irx <= 0) return;
+  var icy = Math.round(cy);
+  if (icy + iry < curSliceY || icy - iry >= curSliceY + curSliceH) return;
+
+  if (CLIP_X0 <= 0 && CLIP_X1 >= SCREEN_W - 1) {
+    if (typeof G.fillEllipse === "function") {
+      G.fillEllipse(cx | 0, icy - curSliceY, irx, iry, color);
+    } else if (typeof G.fillRoundRect === "function") {
+      gFillRoundRect(cx - irx, cy - iry, irx * 2, iry * 2, iry, color);
+    } else {
+      gFillCircle(cx, cy, Math.max(2, Math.round(ry * 1.2)), color);
+    }
+    return;
+  }
+
+  var icx = Math.round(cx);
+  var yStart = Math.max(Math.max(HUD_H, curSliceY), icy - iry);
+  var yEnd = Math.min(curSliceY + curSliceH - 1, icy + iry);
+  var py, dy, norm, sq, dx, x0, x1;
+  for (py = yStart; py <= yEnd; py++) {
+    dy = py - icy;
     norm = dy / iry;
     sq = Math.max(0, 1 - norm * norm);
     dx = Math.round(rx * FM.sqrt(sq));
     x0 = Math.max(CLIP_X0, icx - dx);
     x1 = Math.min(CLIP_X1, icx + dx);
-    if (x1 >= x0) gDrawLine(x0, py, x1, py, color);
+    if (x1 >= x0) gDrawFastHLine(x0, py, x1 - x0 + 1, color);
   }
 }
 
 /* ---------------------------------------------------------
-   3. PERSISTENT BEST SCORE
+   3. PERSISTENT BEST SCORE & TOUCH KEYPAD GEOMETRY
    --------------------------------------------------------- */
 var BEST_FILE = "sector9_best.txt";
 var bestScore = 0;
@@ -662,6 +824,40 @@ function saveBestScore() {
   try {
     if (typeof FS !== "undefined") FS.writeTextFile(BEST_FILE, String(bestScore));
   } catch (e) {}
+}
+
+var HAS_TOUCH_PAD = true;
+var TOUCH_PAD_MIN_Y = 180;
+var TOUCH_KEYS = [];
+var activeTouchKey = null;
+
+function setupTouchControls() {
+  TOUCH_KEYS = [];
+  if (SCREEN_H < 170) {
+    HAS_TOUCH_PAD = false;
+    return;
+  }
+  HAS_TOUCH_PAD = true;
+
+  var bw = (SCREEN_W >= 280) ? 26 : 24;
+  var bh = (SCREEN_W >= 280) ? 23 : 21;
+  var gap = 3;
+  var row1Y = SCREEN_H - 6 - bh;
+  var row0Y = row1Y - gap - bh;
+  var padX = 6;
+
+  TOUCH_KEYS.push({ id: "up",    x: padX + bw + gap,         y: row0Y, w: bw, h: bh });
+  TOUCH_KEYS.push({ id: "left",  x: padX,                    y: row1Y, w: bw, h: bh });
+  TOUCH_KEYS.push({ id: "down",  x: padX + bw + gap,         y: row1Y, w: bw, h: bh });
+  TOUCH_KEYS.push({ id: "right", x: padX + (bw + gap) * 2,   y: row1Y, w: bw, h: bh });
+
+  var fw = (SCREEN_W >= 280) ? 54 : 50;
+  var fh = 24;
+  var fx = SCREEN_W - fw - 6;
+  var fy = SCREEN_H - fh - 6;
+  TOUCH_KEYS.push({ id: "fire", x: fx, y: fy, w: fw, h: fh });
+
+  TOUCH_PAD_MIN_Y = Math.min(row0Y, fy) - 2;
 }
 
 /* ---------------------------------------------------------
@@ -765,10 +961,39 @@ var player = {
 var STRIP_W = 4;
 var NUM_COLS = 80;
 var zBuf = [];
+var _colDrawStart = [];
+var _colDrawEnd = [];
+var _colColor = [];
+var _colTrimC = [];
+var _colTrimY = [];
+var _colTrimH = [];
+var _horizonY = 130;
+var _viewH = 218;
+var _halfViewH = 109;
+var _bandH = 28;
 
 var MAX_SPR = 16;
 var sprites = [];
 var sprOrder = [];
+var _sprSkels = [];
+
+function makeSkeleton() {
+  return {
+    u: 1, sx: 0, floorY: 0, headR: 3, ux: 0, uy: -1, rx: 1, ry: 0,
+    fallProg: 0, shCx: 0, shW: 8, shH: 2,
+    clothC: 0, vestC: 0, helmC: 0, skinC: 0, barW: 8, barY: 0,
+    stkX: 0, stkY: 0, brlX: 0, brlY: 0,
+    minY: 0, maxY: 0,
+    px: 0, py: 0, nx: 0, ny: 0, hx: 0, hy: 0,
+    shLx: 0, shLy: 0, shRx: 0, shRy: 0,
+    elLx: 0, elLy: 0, elRx: 0, elRy: 0,
+    haLx: 0, haLy: 0, haRx: 0, haRy: 0,
+    hpLx: 0, hpLy: 0, hpRx: 0, hpRy: 0,
+    knLx: 0, knLy: 0, knRx: 0, knRy: 0,
+    ftLx: 0, ftLy: 0, ftRx: 0, ftRy: 0
+  };
+}
+
 (function initSprPool() {
   var i;
   for (i = 0; i < MAX_SPR; i++) {
@@ -777,29 +1002,21 @@ var sprOrder = [];
       hp: 2, maxHp: 2, flash: 0, fireCd: 1.5,
       distSq: 0, dirA: 0,
       walkPhase: 0, isMoving: false,
-      aimFlash: 0, dying: 0
+      aimFlash: 0, dying: 0,
+      vis: false, sx: 0, sprH: 0, floorY: 0,
+      clipX0: 0, clipX1: 0, minY: 0, maxY: 0
     });
     sprOrder.push(i);
+    _sprSkels.push(makeSkeleton());
   }
 })();
-
-// Pre-allocated soldier skeleton joints
-var _sk = {
-  px: 0, py: 0, nx: 0, ny: 0, hx: 0, hy: 0,
-  shLx: 0, shLy: 0, shRx: 0, shRy: 0,
-  elLx: 0, elLy: 0, elRx: 0, elRy: 0,
-  haLx: 0, haLy: 0, haRx: 0, haRy: 0,
-  hpLx: 0, hpLy: 0, hpRx: 0, hpRy: 0,
-  knLx: 0, knLy: 0, knRx: 0, knRy: 0,
-  ftLx: 0, ftLy: 0, ftRx: 0, ftRy: 0
-};
 
 var MAX_BULLETS = 10;
 var bullets = [];
 (function initBullets() {
   var i;
   for (i = 0; i < MAX_BULLETS; i++) {
-    bullets.push({ active: false, fromPlayer: false, x: 0, y: 0, vx: 0, vy: 0, life: 0 });
+    bullets.push({ active: false, fromPlayer: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, vis: false, px: 0, py: 0, pr: 2 });
   }
 })();
 
@@ -925,6 +1142,7 @@ function startNewGame() {
   player.hp = 100;
   player.ammo = 24;
   isPaused = false;
+  activeTouchKey = null;
   gameState = STATE_PLAY;
   loadLevel(1);
 }
@@ -996,7 +1214,7 @@ function firePlayerWeapon(now) {
     player.hitmarker = 0.18;
     spawnFx(SCREEN_W >> 1, ((SCREEN_H - HUD_H) >> 1) + HUD_H, C_GOLD, 6);
     if (tgt.hp <= 0) {
-      tgt.dying = 0.36; // Trigger falling collapse animation!
+      tgt.dying = 0.36;
       var pts = (tgt.kind === 2) ? 200 : ((tgt.kind === 1) ? 100 : 50);
       addScore(pts);
       spawnFx(SCREEN_W >> 1, ((SCREEN_H - HUD_H) >> 1) + HUD_H, C_RED, 12);
@@ -1162,160 +1380,8 @@ function updateSimulation(dt, now) {
 }
 
 /* ---------------------------------------------------------
-   7. RIGGED HUMAN ARMY SOLDIER & 3D/2D RENDERERS
+   7. PRE-PROJECTED SLICED RAYCASTER & HUMAN ARMY RENDERER
    --------------------------------------------------------- */
-function drawArmySoldier3D(sp, sx, floorY, sprH) {
-  var u = sprH / 38.0; // Base scale unit (standing height ~ 38*u)
-
-  // Compact silhouette when very far away (> 7 tiles)
-  if (sprH < 12) {
-    var sw = Math.max(2, Math.round(5 * u));
-    var sh = Math.max(4, Math.round(sprH * 0.78));
-    var c0 = (sp.flash > 0) ? C_WHITE : ((sp.kind === 0) ? C_ARMY_OLIVE : ((sp.kind === 1) ? C_ARMY_TAN : C_ARMY_SPEC));
-    drawClippedRect(sx - sw, floorY - sh, sw * 2, sh, c0);
-    drawClippedRect(sx - sw, floorY - sh - 2, sw * 2, 2, (sp.kind === 1) ? C_ARMY_BERET : C_ARMY_HELM);
-    return;
-  }
-
-  // Uniform palette by soldier class
-  var hitFl = (sp.flash > 0);
-  var clothC  = hitFl ? C_WHITE : ((sp.kind === 0) ? C_ARMY_OLIVE : ((sp.kind === 1) ? C_ARMY_TAN : C_ARMY_SPEC));
-  var vestC   = hitFl ? C_WHITE : ((sp.kind === 0) ? C_ARMY_VEST  : ((sp.kind === 1) ? C_ARMY_TAN_DK : C_ARMY_SPEC_DK));
-  var helmC   = hitFl ? C_WHITE : ((sp.kind === 0) ? C_ARMY_HELM  : ((sp.kind === 1) ? C_ARMY_BERET : C_ARMY_SPEC_DK));
-  var skinC   = hitFl ? C_WHITE : C_SKIN;
-  var wideMul = (sp.kind === 2) ? 1.24 : 1.0;
-
-  // Rig Pose Angles & Collapse State
-  var fallProg = (sp.dying > 0) ? clamp(1.0 - (sp.dying / 0.36), 0, 1) : 0;
-  var flinch = (sp.flash > 0 && sp.dying <= 0) ? -0.22 : 0;
-  var stride = (sp.isMoving && fallProg === 0) ? FM.sin(sp.walkPhase) : 0;
-  var bob = Math.abs(stride) * 1.4 * u;
-
-  var bodyRot = flinch + fallProg * 1.38;
-  var spAng = bodyRot - 1.5707963;
-  var ux = FM.cos(spAng), uy = FM.sin(spAng);
-  var rx = -uy, ry = ux;
-
-  // Ground shadow anchored at floorY
-  drawClippedEllipse(sx + fallProg * 10 * u, floorY, Math.max(4, (8 + fallProg * 8) * u), Math.max(2, 2.8 * u), C_SHADOW);
-
-  // Pelvis drops smoothly to floor during death collapse
-  var legH = 16.0 * u;
-  var pelvY = floorY - lerp(legH - bob, 4.0 * u, fallProg);
-  var pelvX = sx + fallProg * 4 * u;
-
-  _sk.px = pelvX; _sk.py = pelvY;
-  _sk.nx = pelvX + ux * (13.5 * u);
-  _sk.ny = pelvY + uy * (13.5 * u);
-  _sk.hx = _sk.nx + ux * (4.2 * u);
-  _sk.hy = _sk.ny + uy * (4.2 * u);
-
-  var shHalf = 5.4 * wideMul * u;
-  var hpHalf = 3.2 * wideMul * u;
-  _sk.shLx = _sk.nx - rx * shHalf; _sk.shLy = _sk.ny - ry * shHalf;
-  _sk.shRx = _sk.nx + rx * shHalf; _sk.shRy = _sk.ny + ry * shHalf;
-  _sk.hpLx = _sk.px - rx * hpHalf; _sk.hpLy = _sk.py - ry * hpHalf;
-  _sk.hpRx = _sk.px + rx * hpHalf; _sk.hpRy = _sk.py + ry * hpHalf;
-
-  // 2-Bone Legs (Combat stance + marching stride)
-  var downAng = bodyRot + 1.5707963;
-  var thL = downAng + 0.24 - stride * 0.28 - fallProg * 0.2;
-  var shL = thL - 0.16 + Math.max(0, stride) * 0.35;
-  var thR = downAng - 0.24 + stride * 0.28 + fallProg * 0.35;
-  var shR = thR + 0.16 + Math.max(0, -stride) * 0.35;
-
-  var thighLen = 8.2 * u, shinLen = 7.8 * u;
-  _sk.knLx = _sk.hpLx + FM.cos(thL) * thighLen;
-  _sk.knLy = _sk.hpLy + FM.sin(thL) * thighLen;
-  _sk.ftLx = _sk.knLx + FM.cos(shL) * shinLen;
-  _sk.ftLy = _sk.knLy + FM.sin(shL) * shinLen;
-
-  _sk.knRx = _sk.hpRx + FM.cos(thR) * thighLen;
-  _sk.knRy = _sk.hpRy + FM.sin(thR) * thighLen;
-  _sk.ftRx = _sk.knRx + FM.cos(shR) * shinLen;
-  _sk.ftRy = _sk.knRy + FM.sin(shR) * shinLen;
-
-  // 2-Bone Arms holding rifle across chest / aiming forward
-  var recoilKick = (sp.aimFlash > 0) ? 1.8 * u : 0;
-  var aimLift = (sp.aimFlash > 0) ? -1.4 * u : 0;
-  var gunX = _sk.px + ux * (9.5 * u) - rx * (1.2 * u) - ux * recoilKick;
-  var gunY = _sk.py + uy * (9.5 * u) - ry * (1.2 * u) + aimLift;
-
-  // Left arm reaches across to support rifle barrel; Right arm holds trigger grip
-  _sk.elLx = _sk.shLx - rx * (1.5 * u) + ux * (-4.5 * u);
-  _sk.elLy = _sk.shLy - ry * (1.5 * u) + uy * (-4.5 * u);
-  _sk.haLx = gunX - rx * (2.8 * u);
-  _sk.haLy = gunY - ry * (2.8 * u);
-
-  _sk.elRx = _sk.shRx + rx * (1.8 * u) + ux * (-4.2 * u);
-  _sk.elRy = _sk.shRy + ry * (1.8 * u) + uy * (-4.2 * u);
-  _sk.haRx = gunX + rx * (2.2 * u);
-  _sk.haRy = gunY + ry * (2.2 * u);
-
-  // 1. Draw Legs & Combat Boots
-  drawLimb(_sk.hpLx, _sk.hpLy, _sk.knLx, _sk.knLy, 2.2 * u, 1.8 * u, clothC);
-  drawLimb(_sk.knLx, _sk.knLy, _sk.ftLx, _sk.ftLy, 1.7 * u, 1.4 * u, clothC);
-  drawClippedCircle(_sk.ftLx, _sk.ftLy, Math.max(2, Math.round(2.0 * u)), C_BOOT);
-
-  drawLimb(_sk.hpRx, _sk.hpRy, _sk.knRx, _sk.knRy, 2.2 * u, 1.8 * u, clothC);
-  drawLimb(_sk.knRx, _sk.knRy, _sk.ftRx, _sk.ftRy, 1.7 * u, 1.4 * u, clothC);
-  drawClippedCircle(_sk.ftRx, _sk.ftRy, Math.max(2, Math.round(2.0 * u)), C_BOOT);
-
-  // 2. Draw Torso + Tactical Vest + Waist Belt
-  fillQuad(_sk.shLx, _sk.shLy, _sk.shRx, _sk.shRy, _sk.hpRx, _sk.hpRy, _sk.hpLx, _sk.hpLy, vestC);
-  drawLimb(_sk.hpLx, _sk.hpLy, _sk.hpRx, _sk.hpRy, 1.0 * u, 1.0 * u, C_BOOT);
-
-  // 3. Neck, Head, Face/Goggles & Helmet/Beret
-  drawLimb(_sk.nx, _sk.ny, _sk.hx, _sk.hy, 1.5 * u, 1.5 * u, C_SKIN_DK);
-  var headR = Math.max(2, Math.round(3.7 * u));
-  drawClippedCircle(_sk.hx, _sk.hy, headR, skinC);
-
-  if (sp.kind === 1) {
-    // Red Commando Beret tilted + dark tactical goggles
-    drawClippedCircle(_sk.hx + ux * (headR * 0.45) - rx * (0.8 * u), _sk.hy + uy * (headR * 0.45), Math.max(2, headR), helmC);
-    drawLimb(_sk.hx - rx * (headR * 0.65), _sk.hy - ry * (headR * 0.65), _sk.hx + rx * (headR * 0.65), _sk.hy + ry * (headR * 0.65), 1.0 * u, 1.0 * u, C_BLACK);
-  } else if (sp.kind === 2) {
-    // Heavy Spec-Ops Kevlar Helmet + Glowing Red Visor Strip
-    drawClippedCircle(_sk.hx + ux * (headR * 0.35), _sk.hy + uy * (headR * 0.35), Math.max(2, headR + 1), helmC);
-    drawLimb(_sk.hx - rx * (headR * 0.65), _sk.hy - ry * (headR * 0.65), _sk.hx + rx * (headR * 0.65), _sk.hy + ry * (headR * 0.65), 1.0 * u, 1.0 * u, C_RED);
-  } else {
-    // Classic Army Steel Helmet + Eyes
-    drawClippedCircle(_sk.hx + ux * (headR * 0.45), _sk.hy + uy * (headR * 0.45), Math.max(2, headR), helmC);
-    gDrawPixel(_sk.hx - rx * (1.2 * u), _sk.hy, C_BLACK);
-    gDrawPixel(_sk.hx + rx * (1.2 * u), _sk.hy, C_BLACK);
-  }
-
-  // 4. Arms (Sleeves -> Hands)
-  drawLimb(_sk.shLx, _sk.shLy, _sk.elLx, _sk.elLy, 1.8 * u, 1.5 * u, clothC);
-  drawLimb(_sk.elLx, _sk.elLy, _sk.haLx, _sk.haLy, 1.4 * u, 1.2 * u, skinC);
-
-  drawLimb(_sk.shRx, _sk.shRy, _sk.elRx, _sk.elRy, 1.8 * u, 1.5 * u, clothC);
-  drawLimb(_sk.elRx, _sk.elRy, _sk.haRx, _sk.haRy, 1.4 * u, 1.2 * u, skinC);
-
-  // 5. Assault Rifle / Heavy Weapon + Muzzle Flash
-  if (fallProg < 0.7) {
-    var stkX = _sk.haRx + rx * (2.6 * u);
-    var stkY = _sk.haRx ? (_sk.haRy + ry * (2.6 * u)) : _sk.haRy;
-    var brlX = _sk.haLx - rx * (5.2 * u);
-    var brlY = _sk.haLy - ry * (5.2 * u);
-    drawLimb(stkX, stkY, _sk.haLx, _sk.haLy, 1.4 * u, 1.3 * u, (sp.kind === 0) ? C_RIFLE_WOOD : C_RIFLE);
-    drawLimb(_sk.haLx, _sk.haLy, brlX, brlY, 1.0 * u, 0.9 * u, C_RIFLE);
-
-    if (sp.aimFlash > 0.08) {
-      drawClippedCircle(brlX, brlY, Math.max(2, Math.round(3.6 * u)), C_MUZZLE);
-      drawClippedCircle(brlX, brlY, Math.max(1, Math.round(1.8 * u)), C_WHITE);
-    }
-  }
-
-  // 6. Soldier Health Bar above helmet if wounded
-  if (sp.hp < sp.maxHp && sp.dying <= 0) {
-    var barW = Math.max(8, Math.round(12 * u));
-    var barY = Math.round(_sk.hy - headR - 5);
-    drawClippedRect(sx - (barW >> 1), barY, barW, 2, C_BLACK);
-    drawClippedRect(sx - (barW >> 1), barY, Math.max(1, Math.round((barW * sp.hp) / sp.maxHp)), 2, C_GREEN);
-  }
-}
-
 function sortSpritesFarToNear() {
   var i, j, keyIdx;
   for (i = 1; i < MAX_SPR; i++) {
@@ -1329,17 +1395,167 @@ function sortSpritesFarToNear() {
   }
 }
 
-function draw3DFirstPerson(now) {
-  var viewH = SCREEN_H - HUD_H;
-  var halfViewH = viewH >> 1;
-  var horizonY = HUD_H + halfViewH + Math.round(FM.sin(player.walkPhase) * (Math.abs(player.fwdInput) > 0.1 ? 2.5 : 0));
+function prepareSoldierSkeleton(sp, sk, sx, floorY, sprH) {
+  var u = sprH / 38.0;
+  sk.u = u; sk.sx = sx; sk.floorY = floorY;
 
-  var bandH = Math.ceil(halfViewH / 4) + 1;
-  var b;
-  for (b = 0; b < 4; b++) {
-    gFillRect(0, HUD_H + b * bandH, SCREEN_W, bandH, CEIL_BANDS[b]);
-    gFillRect(0, horizonY + b * bandH, SCREEN_W, bandH, FLOOR_BANDS[b]);
+  var hitFl = (sp.flash > 0);
+  sk.clothC = hitFl ? C_WHITE : ((sp.kind === 0) ? C_ARMY_OLIVE : ((sp.kind === 1) ? C_ARMY_TAN : C_ARMY_SPEC));
+  sk.vestC  = hitFl ? C_WHITE : ((sp.kind === 0) ? C_ARMY_VEST  : ((sp.kind === 1) ? C_ARMY_TAN_DK : C_ARMY_SPEC_DK));
+  sk.helmC  = hitFl ? C_WHITE : ((sp.kind === 0) ? C_ARMY_HELM  : ((sp.kind === 1) ? C_ARMY_BERET : C_ARMY_SPEC_DK));
+  sk.skinC  = hitFl ? C_WHITE : C_SKIN;
+
+  if (sprH < 12) {
+    var sh = Math.max(4, Math.round(sprH * 0.78));
+    sk.minY = floorY - sh - 3;
+    sk.maxY = floorY + 2;
+    return;
   }
+
+  var wideMul = (sp.kind === 2) ? 1.24 : 1.0;
+  var fallProg = (sp.dying > 0) ? clamp(1.0 - (sp.dying / 0.36), 0, 1) : 0;
+  sk.fallProg = fallProg;
+  var flinch = (sp.flash > 0 && sp.dying <= 0) ? -0.22 : 0;
+  var stride = (sp.isMoving && fallProg === 0) ? FM.sin(sp.walkPhase) : 0;
+  var bob = Math.abs(stride) * 1.4 * u;
+
+  var bodyRot = flinch + fallProg * 1.38;
+  var spAng = bodyRot - 1.5707963;
+  var ux = FM.cos(spAng), uy = FM.sin(spAng);
+  var rx = -uy, ry = ux;
+  sk.ux = ux; sk.uy = uy; sk.rx = rx; sk.ry = ry;
+
+  sk.shCx = sx + fallProg * 10 * u;
+  sk.shW = Math.max(4, (8 + fallProg * 8) * u);
+  sk.shH = Math.max(2, 2.8 * u);
+
+  var legH = 16.0 * u;
+  var pelvY = floorY - lerp(legH - bob, 4.0 * u, fallProg);
+  var pelvX = sx + fallProg * 4 * u;
+
+  sk.px = pelvX; sk.py = pelvY;
+  sk.nx = pelvX + ux * (13.5 * u);
+  sk.ny = pelvY + uy * (13.5 * u);
+  sk.hx = sk.nx + ux * (4.2 * u);
+  sk.hy = sk.ny + uy * (4.2 * u);
+
+  var shHalf = 5.4 * wideMul * u;
+  var hpHalf = 3.2 * wideMul * u;
+  sk.shLx = sk.nx - rx * shHalf; sk.shLy = sk.ny - ry * shHalf;
+  sk.shRx = sk.nx + rx * shHalf; sk.shRy = sk.ny + ry * shHalf;
+  sk.hpLx = sk.px - rx * hpHalf; sk.hpLy = sk.py - ry * hpHalf;
+  sk.hpRx = sk.px + rx * hpHalf; sk.hpRy = sk.py + ry * hpHalf;
+
+  var downAng = bodyRot + 1.5707963;
+  var thL = downAng + 0.24 - stride * 0.28 - fallProg * 0.2;
+  var shL = thL - 0.16 + Math.max(0, stride) * 0.35;
+  var thR = downAng - 0.24 + stride * 0.28 + fallProg * 0.35;
+  var shR = thR + 0.16 + Math.max(0, -stride) * 0.35;
+
+  var thighLen = 8.2 * u, shinLen = 7.8 * u;
+  sk.knLx = sk.hpLx + FM.cos(thL) * thighLen;
+  sk.knLy = sk.hpLy + FM.sin(thL) * thighLen;
+  sk.ftLx = sk.knLx + FM.cos(shL) * shinLen;
+  sk.ftLy = sk.knLy + FM.sin(shL) * shinLen;
+
+  sk.knRx = sk.hpRx + FM.cos(thR) * thighLen;
+  sk.knRy = sk.hpRy + FM.sin(thR) * thighLen;
+  sk.ftRx = sk.knRx + FM.cos(shR) * shinLen;
+  sk.ftRy = sk.knRy + FM.sin(shR) * shinLen;
+
+  var recoilKick = (sp.aimFlash > 0) ? 1.8 * u : 0;
+  var aimLift = (sp.aimFlash > 0) ? -1.4 * u : 0;
+  var gunX = sk.px + ux * (9.5 * u) - rx * (1.2 * u) - ux * recoilKick;
+  var gunY = sk.py + uy * (9.5 * u) - ry * (1.2 * u) + aimLift;
+
+  sk.elLx = sk.shLx - rx * (1.5 * u) + ux * (-4.5 * u);
+  sk.elLy = sk.shLy - ry * (1.5 * u) + uy * (-4.5 * u);
+  sk.haLx = gunX - rx * (2.8 * u);
+  sk.haLy = gunY - ry * (2.8 * u);
+
+  sk.elRx = sk.shRx + rx * (1.8 * u) + ux * (-4.2 * u);
+  sk.elRy = sk.shRy + ry * (1.8 * u) + uy * (-4.2 * u);
+  sk.haRx = gunX + rx * (2.2 * u);
+  sk.haRy = gunY + ry * (2.2 * u);
+
+  sk.headR = Math.max(2, Math.round(3.7 * u));
+  sk.stkX = sk.haRx + rx * (2.6 * u);
+  sk.stkY = sk.haRy + ry * (2.6 * u);
+  sk.brlX = sk.haLx - rx * (5.2 * u);
+  sk.brlY = sk.haLy - ry * (5.2 * u);
+  sk.barW = Math.max(8, Math.round(12 * u));
+  sk.barY = Math.round(sk.hy - sk.headR - 5);
+
+  sk.minY = Math.min(sk.barY, sk.hy - sk.headR - 2) - 2;
+  sk.maxY = Math.max(floorY + sk.shH, Math.max(sk.ftLy, sk.ftRy) + 3 * u) + 2;
+}
+
+function drawArmySoldierSlice(sp, sk) {
+  var u = sk.u;
+  if (sp.sprH < 12) {
+    var sw = Math.max(2, Math.round(5 * u));
+    var sh = Math.max(4, Math.round(sp.sprH * 0.78));
+    drawClippedRect(sk.sx - sw, sk.floorY - sh, sw * 2, sh, sk.clothC);
+    drawClippedRect(sk.sx - sw, sk.floorY - sh - 2, sw * 2, 2, sk.helmC);
+    return;
+  }
+
+  drawClippedEllipse(sk.shCx, sk.floorY, sk.shW, sk.shH, C_SHADOW);
+
+  drawLimb(sk.hpLx, sk.hpLy, sk.knLx, sk.knLy, 2.2 * u, 1.8 * u, sk.clothC);
+  drawLimb(sk.knLx, sk.knLy, sk.ftLx, sk.ftLy, 1.7 * u, 1.4 * u, sk.clothC);
+  drawClippedCircle(sk.ftLx, sk.ftLy, Math.max(2, Math.round(2.0 * u)), C_BOOT);
+
+  drawLimb(sk.hpRx, sk.hpRy, sk.knRx, sk.knRy, 2.2 * u, 1.8 * u, sk.clothC);
+  drawLimb(sk.knRx, sk.knRy, sk.ftRx, sk.ftRy, 1.7 * u, 1.4 * u, sk.clothC);
+  drawClippedCircle(sk.ftRx, sk.ftRy, Math.max(2, Math.round(2.0 * u)), C_BOOT);
+
+  fillQuad(sk.shLx, sk.shLy, sk.shRx, sk.shRy, sk.hpRx, sk.hpRy, sk.hpLx, sk.hpLy, sk.vestC);
+  drawLimb(sk.hpLx, sk.hpLy, sk.hpRx, sk.hpRy, 1.0 * u, 1.0 * u, C_BOOT);
+
+  drawLimb(sk.nx, sk.ny, sk.hx, sk.hy, 1.5 * u, 1.5 * u, C_SKIN_DK);
+  var headR = sk.headR;
+  drawClippedCircle(sk.hx, sk.hy, headR, sk.skinC);
+
+  if (sp.kind === 1) {
+    drawClippedCircle(sk.hx + sk.ux * (headR * 0.45) - sk.rx * (0.8 * u), sk.hy + sk.uy * (headR * 0.45), Math.max(2, headR), sk.helmC);
+    drawLimb(sk.hx - sk.rx * (headR * 0.65), sk.hy - sk.ry * (headR * 0.65), sk.hx + sk.rx * (headR * 0.65), sk.hy + sk.ry * (headR * 0.65), 1.0 * u, 1.0 * u, C_BLACK);
+  } else if (sp.kind === 2) {
+    drawClippedCircle(sk.hx + sk.ux * (headR * 0.35), sk.hy + sk.uy * (headR * 0.35), Math.max(2, headR + 1), sk.helmC);
+    drawLimb(sk.hx - sk.rx * (headR * 0.65), sk.hy - sk.ry * (headR * 0.65), sk.hx + sk.rx * (headR * 0.65), sk.hy + sk.ry * (headR * 0.65), 1.0 * u, 1.0 * u, C_RED);
+  } else {
+    drawClippedCircle(sk.hx + sk.ux * (headR * 0.45), sk.hy + sk.uy * (headR * 0.45), Math.max(2, headR), sk.helmC);
+    gDrawPixel(sk.hx - sk.rx * (1.2 * u), sk.hy, C_BLACK);
+    gDrawPixel(sk.hx + sk.rx * (1.2 * u), sk.hy, C_BLACK);
+  }
+
+  drawLimb(sk.shLx, sk.shLy, sk.elLx, sk.elLy, 1.8 * u, 1.5 * u, sk.clothC);
+  drawLimb(sk.elLx, sk.elLy, sk.haLx, sk.haLy, 1.4 * u, 1.2 * u, sk.skinC);
+
+  drawLimb(sk.shRx, sk.shRy, sk.elRx, sk.elRy, 1.8 * u, 1.5 * u, sk.clothC);
+  drawLimb(sk.elRx, sk.elRy, sk.haRx, sk.haRy, 1.4 * u, 1.2 * u, sk.skinC);
+
+  if (sk.fallProg < 0.7) {
+    drawLimb(sk.stkX, sk.stkY, sk.haLx, sk.haLy, 1.4 * u, 1.3 * u, (sp.kind === 0) ? C_RIFLE_WOOD : C_RIFLE);
+    drawLimb(sk.haLx, sk.haLy, sk.brlX, sk.brlY, 1.0 * u, 0.9 * u, C_RIFLE);
+
+    if (sp.aimFlash > 0.08) {
+      drawClippedCircle(sk.brlX, sk.brlY, Math.max(2, Math.round(3.6 * u)), C_MUZZLE);
+      drawClippedCircle(sk.brlX, sk.brlY, Math.max(1, Math.round(1.8 * u)), C_WHITE);
+    }
+  }
+
+  if (sp.hp < sp.maxHp && sp.dying <= 0) {
+    drawClippedRect(sk.sx - (sk.barW >> 1), sk.barY, sk.barW, 2, C_BLACK);
+    drawClippedRect(sk.sx - (sk.barW >> 1), sk.barY, Math.max(1, Math.round((sk.barW * sp.hp) / sp.maxHp)), 2, C_GREEN);
+  }
+}
+
+function prepare3DFrame() {
+  _viewH = SCREEN_H - HUD_H;
+  _halfViewH = _viewH >> 1;
+  _horizonY = HUD_H + _halfViewH + Math.round(FM.sin(player.walkPhase) * (Math.abs(player.fwdInput) > 0.1 ? 2.5 : 0));
+  _bandH = Math.ceil(_halfViewH / 4) + 1;
 
   var dirX = FM.cos(player.ang);
   var dirY = FM.sin(player.ang);
@@ -1347,7 +1563,7 @@ function draw3DFirstPerson(now) {
   var planeY = dirX * 0.66;
 
   var c, camX, rdx, rdy, mapX, mapY, ddx, ddy, stepX, stepY, sdx, sdy, hit, side, steps;
-  var perpDist, lineH, drawStart, drawEnd, wallX, shade, colC, trimC, sx;
+  var perpDist, lineH, drawStart, drawEnd, wallX, shade;
 
   for (c = 0; c < NUM_COLS; c++) {
     camX = (2 * c) / NUM_COLS - 1;
@@ -1382,37 +1598,41 @@ function draw3DFirstPerson(now) {
     if (perpDist < 0.08) perpDist = 0.08;
     zBuf[c] = perpDist;
 
-    lineH = Math.round(viewH / perpDist);
-    drawStart = Math.max(HUD_H, horizonY - (lineH >> 1));
-    drawEnd = Math.min(SCREEN_H - 1, horizonY + (lineH >> 1));
+    lineH = Math.round(_viewH / perpDist);
+    drawStart = Math.max(HUD_H, _horizonY - (lineH >> 1));
+    drawEnd = Math.min(SCREEN_H - 1, _horizonY + (lineH >> 1));
 
     wallX = (side === 0) ? (player.y + perpDist * rdy) : (player.x + perpDist * rdx);
     wallX -= Math.floor(wallX);
 
     shade = clamp(Math.floor(perpDist * 1.45), 0, 15);
+    _colDrawStart[c] = drawStart;
+    _colDrawEnd[c] = drawEnd;
     if (hit === 4 && player.hasKey) {
-      colC = C_GREEN;
+      _colColor[c] = C_GREEN;
     } else if (wallX < 0.05 || wallX > 0.95) {
-      colC = C_BLACK;
+      _colColor[c] = C_BLACK;
     } else {
-      colC = WALL_SHADES[hit][side][shade];
+      _colColor[c] = WALL_SHADES[hit][side][shade];
     }
 
-    sx = c * STRIP_W;
-    gFillRect(sx, drawStart, STRIP_W, drawEnd - drawStart + 1, colC);
-
     if ((hit === 2 || hit === 4) && lineH >= 14) {
-      trimC = (hit === 4) ? (player.hasKey ? C_GREEN : C_RED) : C_CYAN;
-      gFillRect(sx, horizonY - Math.max(1, (lineH * 0.06) | 0), STRIP_W, Math.max(2, (lineH * 0.12) | 0), trimC);
+      _colTrimC[c] = (hit === 4) ? (player.hasKey ? C_GREEN : C_RED) : C_CYAN;
+      _colTrimY[c] = _horizonY - Math.max(1, (lineH * 0.06) | 0);
+      _colTrimH[c] = Math.max(2, (lineH * 0.12) | 0);
+    } else {
+      _colTrimC[c] = -1;
     }
   }
 
   sortSpritesFarToNear();
   var invDet = 1.0 / (planeX * dirY - dirX * planeY);
-  var i, sp, dx, dy, tx, ty, sprScreenX, sprH, floorY, colIdx, visL, visR;
+  var i, spIdx, sp, dx, dy, tx, ty, sprScreenX, sprH, floorY, colIdx, visL, visR;
 
   for (i = 0; i < MAX_SPR; i++) {
-    sp = sprites[sprOrder[i]];
+    spIdx = sprOrder[i];
+    sp = sprites[spIdx];
+    sp.vis = false;
     if (!sp.active) continue;
 
     dx = sp.x - player.x;
@@ -1422,10 +1642,9 @@ function draw3DFirstPerson(now) {
     if (ty <= 0.24) continue;
 
     sprScreenX = Math.round((SCREEN_W * 0.5) * (1 + tx / ty));
-    sprH = Math.round((viewH * 0.78) / ty);
+    sprH = Math.round((_viewH * 0.78) / ty);
     if (sprH < 4) continue;
 
-    // Find contiguous visible Z-buffer bounds for wall clipping!
     var halfSpan = Math.max(4, (sprH * 0.34) | 0);
     var colL = clamp(Math.floor((sprScreenX - halfSpan) / STRIP_W), 0, NUM_COLS - 1);
     var colR = clamp(Math.floor((sprScreenX + halfSpan) / STRIP_W), 0, NUM_COLS - 1);
@@ -1439,37 +1658,29 @@ function draw3DFirstPerson(now) {
     }
     if (visL > visR) continue;
 
-    CLIP_X0 = visL * STRIP_W;
-    CLIP_X1 = Math.min(SCREEN_W - 1, (visR + 1) * STRIP_W - 1);
-
-    floorY = horizonY + Math.round((viewH * 0.50) / ty);
+    floorY = _horizonY + Math.round((_viewH * 0.50) / ty);
+    sp.vis = true;
+    sp.sx = sprScreenX;
+    sp.sprH = sprH;
+    sp.floorY = floorY;
+    sp.clipX0 = visL * STRIP_W;
+    sp.clipX1 = Math.min(SCREEN_W - 1, (visR + 1) * STRIP_W - 1);
 
     if (sp.kind >= 10) {
       var pr = Math.max(2, Math.round(sprH * 0.16));
-      var py = floorY - pr - 2;
-      if (sp.kind === 10) {
-        var ky = py - Math.round(Math.abs(FM.sin(now * 0.008)) * 4);
-        drawClippedRect(sprScreenX - pr, ky - (pr >> 1), pr * 2, pr, C_GOLD);
-        drawClippedCircle(sprScreenX - (pr >> 1), ky, Math.max(1, pr >> 2), C_BLACK);
-      } else if (sp.kind === 11) {
-        drawClippedRect(sprScreenX - pr, py - pr, pr * 2, pr * 2, C_WHITE);
-        drawClippedRect(sprScreenX - (pr >> 1), py - 1, pr, 3, C_RED);
-        drawClippedRect(sprScreenX - 1, py - (pr >> 1), 3, pr, C_RED);
-      } else {
-        drawClippedRect(sprScreenX - (pr >> 1), py - pr, pr, pr * 2, C_BLUE);
-        drawClippedRect(sprScreenX - (pr >> 1), py - pr, pr, Math.max(2, pr >> 1), C_CYAN);
-      }
+      sp.minY = floorY - pr * 2 - 6;
+      sp.maxY = floorY + 2;
     } else {
-      drawArmySoldier3D(sp, sprScreenX, floorY, sprH);
+      prepareSoldierSkeleton(sp, _sprSkels[spIdx], sprScreenX, floorY, sprH);
+      sp.minY = _sprSkels[spIdx].minY;
+      sp.maxY = _sprSkels[spIdx].maxY;
     }
   }
-
-  CLIP_X0 = 0;
-  CLIP_X1 = SCREEN_W - 1;
 
   var blt;
   for (i = 0; i < MAX_BULLETS; i++) {
     blt = bullets[i];
+    blt.vis = false;
     if (!blt.active) continue;
     dx = blt.x - player.x;
     dy = blt.y - player.y;
@@ -1479,40 +1690,103 @@ function draw3DFirstPerson(now) {
     var bx = Math.round((SCREEN_W * 0.5) * (1 + tx / ty));
     var bc = clamp(Math.floor(bx / STRIP_W), 0, NUM_COLS - 1);
     if (ty >= zBuf[bc]) continue;
-    var br = Math.max(2, Math.round(5 / ty));
-    gFillCircle(bx, horizonY, br, blt.fromPlayer ? C_CYAN : C_GOLD);
-  }
-
-  var gunBobX = Math.round(FM.cos(player.walkPhase * 0.5) * (Math.abs(player.fwdInput) > 0.1 ? 4 : 0));
-  var gunBobY = Math.round(Math.abs(FM.sin(player.walkPhase)) * (Math.abs(player.fwdInput) > 0.1 ? 4 : 0)) + Math.round(player.recoil * 10);
-  var gx = (SCREEN_W >> 1) + gunBobX;
-  var gy = SCREEN_H - 26 + gunBobY;
-
-  if (player.recoil > 0.65) {
-    gFillCircle(gx, gy - 14, 10, C_MUZZLE);
-    gFillCircle(gx, gy - 14, 5, C_WHITE);
-  }
-
-  gFillRect(gx - 12, gy, 24, 30, C_GUN_DARK);
-  gFillRect(gx - 8, gy - 10, 16, 22, C_GUN_BODY);
-  gFillRect(gx - 3, gy - 14, 6, 10, C_GUN_COIL);
-
-  var chX = SCREEN_W >> 1, chY = HUD_H + halfViewH;
-  gDrawLine(chX - 5, chY, chX - 2, chY, C_WHITE);
-  gDrawLine(chX + 2, chY, chX + 5, chY, C_WHITE);
-  gDrawLine(chX, chY - 5, chX, chY - 2, C_WHITE);
-  gDrawLine(chX, chY + 2, chX, chY + 5, C_WHITE);
-
-  if (player.hitmarker > 0) {
-    gDrawLine(chX - 5, chY - 5, chX - 2, chY - 2, C_GOLD);
-    gDrawLine(chX + 5, chY - 5, chX + 2, chY - 2, C_GOLD);
-    gDrawLine(chX - 5, chY + 5, chX - 2, chY + 2, C_GOLD);
-    gDrawLine(chX + 5, chY + 5, chX + 2, chY + 2, C_GOLD);
+    blt.vis = true;
+    blt.px = bx;
+    blt.py = _horizonY;
+    blt.pr = Math.max(2, Math.round(5 / ty));
   }
 }
 
-function draw2DTacticalView() {
-  beginFrame(C_MAP_FLOOR);
+function draw3DFirstPersonSlice(now) {
+  var b;
+  for (b = 0; b < 4; b++) {
+    gFillRect(0, HUD_H + b * _bandH, SCREEN_W, _bandH, CEIL_BANDS[b]);
+    gFillRect(0, _horizonY + b * _bandH, SCREEN_W, _bandH, FLOOR_BANDS[b]);
+  }
+
+  var c, sx, y0, y1, sliceBot = curSliceY + curSliceH;
+  for (c = 0; c < NUM_COLS; c++) {
+    if (_colDrawEnd[c] < curSliceY || _colDrawStart[c] >= sliceBot) continue;
+    sx = c * STRIP_W;
+    y0 = Math.max(curSliceY, _colDrawStart[c]);
+    y1 = Math.min(sliceBot - 1, _colDrawEnd[c]);
+    gFillRect(sx, y0, STRIP_W, y1 - y0 + 1, _colColor[c]);
+    if (_colTrimC[c] >= 0) {
+      gFillRect(sx, _colTrimY[c], STRIP_W, _colTrimH[c], _colTrimC[c]);
+    }
+  }
+
+  var i, spIdx, sp;
+  for (i = 0; i < MAX_SPR; i++) {
+    spIdx = sprOrder[i];
+    sp = sprites[spIdx];
+    if (!sp.vis || sp.maxY < curSliceY || sp.minY >= sliceBot) continue;
+
+    CLIP_X0 = sp.clipX0;
+    CLIP_X1 = sp.clipX1;
+
+    if (sp.kind >= 10) {
+      var pr = Math.max(2, Math.round(sp.sprH * 0.16));
+      var py = sp.floorY - pr - 2;
+      if (sp.kind === 10) {
+        var ky = py - Math.round(Math.abs(FM.sin(now * 0.008)) * 4);
+        drawClippedRect(sp.sx - pr, ky - (pr >> 1), pr * 2, pr, C_GOLD);
+        drawClippedCircle(sp.sx - (pr >> 1), ky, Math.max(1, pr >> 2), C_BLACK);
+      } else if (sp.kind === 11) {
+        drawClippedRect(sp.sx - pr, py - pr, pr * 2, pr * 2, C_WHITE);
+        drawClippedRect(sp.sx - (pr >> 1), py - 1, pr, 3, C_RED);
+        drawClippedRect(sp.sx - 1, py - (pr >> 1), 3, pr, C_RED);
+      } else {
+        drawClippedRect(sp.sx - (pr >> 1), py - pr, pr, pr * 2, C_BLUE);
+        drawClippedRect(sp.sx - (pr >> 1), py - pr, pr, Math.max(2, pr >> 1), C_CYAN);
+      }
+    } else {
+      drawArmySoldierSlice(sp, _sprSkels[spIdx]);
+    }
+  }
+
+  CLIP_X0 = 0;
+  CLIP_X1 = SCREEN_W - 1;
+
+  var blt;
+  for (i = 0; i < MAX_BULLETS; i++) {
+    blt = bullets[i];
+    if (blt.vis) gFillCircle(blt.px, blt.py, blt.pr, blt.fromPlayer ? C_CYAN : C_GOLD);
+  }
+
+  if (sliceBot > SCREEN_H - 46) {
+    var gunBobX = Math.round(FM.cos(player.walkPhase * 0.5) * (Math.abs(player.fwdInput) > 0.1 ? 4 : 0));
+    var gunBobY = Math.round(Math.abs(FM.sin(player.walkPhase)) * (Math.abs(player.fwdInput) > 0.1 ? 4 : 0)) + Math.round(player.recoil * 10);
+    var gx = (SCREEN_W >> 1) + gunBobX;
+    var gy = SCREEN_H - 26 + gunBobY;
+
+    if (player.recoil > 0.65) {
+      gFillCircle(gx, gy - 14, 10, C_MUZZLE);
+      gFillCircle(gx, gy - 14, 5, C_WHITE);
+    }
+
+    gFillRect(gx - 12, gy, 24, 30, C_GUN_DARK);
+    gFillRect(gx - 8, gy - 10, 16, 22, C_GUN_BODY);
+    gFillRect(gx - 3, gy - 14, 6, 10, C_GUN_COIL);
+  }
+
+  var chX = SCREEN_W >> 1, chY = HUD_H + _halfViewH;
+  if (chY + 6 >= curSliceY && chY - 6 < sliceBot) {
+    gDrawLine(chX - 5, chY, chX - 2, chY, C_WHITE);
+    gDrawLine(chX + 2, chY, chX + 5, chY, C_WHITE);
+    gDrawLine(chX, chY - 5, chX, chY - 2, C_WHITE);
+    gDrawLine(chX, chY + 2, chX, chY + 5, C_WHITE);
+
+    if (player.hitmarker > 0) {
+      gDrawLine(chX - 5, chY - 5, chX - 2, chY - 2, C_GOLD);
+      gDrawLine(chX + 5, chY - 5, chX + 2, chY - 2, C_GOLD);
+      gDrawLine(chX - 5, chY + 5, chX - 2, chY + 2, C_GOLD);
+      gDrawLine(chX + 5, chY + 5, chX + 2, chY + 2, C_GOLD);
+    }
+  }
+}
+
+function draw2DTacticalViewSlice() {
   var tilePx = 22;
   var camX = SCREEN_W >> 1;
   var camY = HUD_H + ((SCREEN_H - HUD_H) >> 1);
@@ -1526,10 +1800,10 @@ function draw2DTacticalView() {
     C_FOV_CONE
   );
 
-  var x, y, sx, sy, t, col;
+  var x, y, sx, sy, t, col, sliceBot = curSliceY + curSliceH;
   for (y = 0; y < MAP_H; y++) {
     sy = camY + Math.round((y - player.y) * tilePx);
-    if (sy + tilePx < HUD_H || sy >= SCREEN_H) continue;
+    if (sy + tilePx < Math.max(HUD_H, curSliceY) || sy >= sliceBot) continue;
     for (x = 0; x < MAP_W; x++) {
       sx = camX + Math.round((x - player.x) * tilePx);
       if (sx + tilePx < 0 || sx >= SCREEN_W) continue;
@@ -1548,11 +1822,12 @@ function draw2DTacticalView() {
     if (!sp.active) continue;
     ex = camX + Math.round((sp.x - player.x) * tilePx);
     ey = camY + Math.round((sp.y - player.y) * tilePx);
+    if (ey + 12 < curSliceY || ey - 12 >= sliceBot) continue;
+
     if (sp.kind === 10) gFillRect(ex - 4, ey - 3, 8, 6, C_GOLD);
     else if (sp.kind === 11) gFillRect(ex - 4, ey - 4, 8, 8, C_WHITE);
     else if (sp.kind === 12) gFillRect(ex - 3, ey - 4, 6, 8, C_CYAN);
     else {
-      // Top-down Human Army Soldier silhouette (Shoulders + Helmet + Rifle Barrel)
       var fx = FM.cos(sp.dirA), fy = FM.sin(sp.dirA);
       var rx = -fy, ry = fx;
       var ec = (sp.flash > 0) ? C_WHITE : ((sp.kind === 0) ? C_ARMY_OLIVE : ((sp.kind === 1) ? C_ARMY_TAN : C_ARMY_SPEC));
@@ -1579,9 +1854,11 @@ function draw2DTacticalView() {
   gDrawLine(camX, camY, camX + FM.cos(player.ang) * 12, camY + FM.sin(player.ang) * 12, C_WHITE);
 }
 
-function drawMiniRadar() {
+function drawMiniRadarSlice() {
   if (!is3DMode) return;
   var rx = SCREEN_W - 42, ry = HUD_H + 4, sc = 3;
+  if (ry + MAP_H * sc < curSliceY || ry >= curSliceY + curSliceH) return;
+
   gFillRect(rx, ry, MAP_W * sc, MAP_H * sc, C_HUD_BG);
   gDrawRect(rx, ry, MAP_W * sc, MAP_H * sc, C_HUD_BDR);
   var x, y, t;
@@ -1606,8 +1883,10 @@ function drawHoldIndicator(now) {
   if (!isHolding || holdTriggered) return;
   var elapsed = now - holdStartTime;
   if (elapsed < 350) return;
+  var rad = 16;
+  if (holdY + rad < curSliceY || holdY - rad >= curSliceY + curSliceH) return;
   var progress = Math.min(1, elapsed / HOLD_DURATION);
-  var rad = 16, segs = 12, i, a0, a1;
+  var segs = 12, i, a0, a1;
   var active = Math.floor(segs * progress);
   for (i = 0; i < segs; i++) {
     a0 = -1.5708 + (i * 6.2832) / segs;
@@ -1616,30 +1895,66 @@ function drawHoldIndicator(now) {
   }
 }
 
-function drawHUD(now) {
-  gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
-  gDrawLine(0, HUD_H - 1, SCREEN_W, HUD_H - 1, C_HUD_BDR);
+function drawTouchControlsSlice() {
+  if (!HAS_TOUCH_PAD || gameState !== STATE_PLAY || isPaused) return;
+  if (curSliceY + curSliceH <= TOUCH_PAD_MIN_Y) return;
 
-  gFillRoundRect(4, 3, 18, 16, 4, C_HUD_BDR);
-  gDrawText("X", 10, 7, C_WHITE, C_HUD_BDR, 1);
+  var i, k, isDown, bg, bdr, fg, cx, cy;
+  for (i = 0; i < TOUCH_KEYS.length; i++) {
+    k = TOUCH_KEYS[i];
+    if (k.y + k.h < curSliceY || k.y >= curSliceY + curSliceH) continue;
+    isDown = (activeTouchKey === k.id);
 
-  gFillRoundRect(25, 3, 24, 16, 4, C_HUD_BDR);
-  gDrawText(is3DMode ? "3D" : "2D", 31, 7, C_GOLD, C_HUD_BDR, 1);
+    if (k.id === "fire") {
+      bg = isDown ? C_GOLD : C_RED;
+      bdr = C_WHITE;
+      fg = isDown ? C_BLACK : C_WHITE;
+      gFillRoundRect(k.x, k.y, k.w, k.h, 6, bg);
+      gDrawRoundRect(k.x, k.y, k.w, k.h, 6, bdr);
+      gDrawText("FIRE", k.x + ((k.w - 24) >> 1), k.y + ((k.h - 8) >> 1), fg, bg, 1);
+    } else {
+      bg = isDown ? C_CYAN : C_HUD_BG;
+      bdr = isDown ? C_WHITE : C_HUD_BDR;
+      fg = isDown ? C_BLACK : C_WHITE;
+      gFillRoundRect(k.x, k.y, k.w, k.h, 4, bg);
+      gDrawRoundRect(k.x, k.y, k.w, k.h, 4, bdr);
 
-  gFillRoundRect(52, 3, 16, 16, 4, showTouchDebug ? C_RED : C_HUD_BDR);
-  gDrawText("?", 57, 7, C_WHITE, showTouchDebug ? C_RED : C_HUD_BDR, 1);
-
-  var hpCol = (player.hp > 55) ? C_GREEN : ((player.hp > 25) ? C_GOLD : C_RED);
-  gDrawText("HP:" + player.hp, 72, 7, hpCol, C_HUD_BG, 1);
-  gDrawText("AM:" + player.ammo, 118, 7, player.ammo > 0 ? C_CYAN : C_GOLD, C_HUD_BG, 1);
-
-  if (player.hasKey) {
-    gFillRect(160, 6, 10, 10, C_GOLD);
-    gDrawText("K", 162, 7, C_BLACK, C_GOLD, 1);
+      cx = k.x + (k.w >> 1);
+      cy = k.y + (k.h >> 1);
+      if (k.id === "up")         fillTri(cx, cy - 5, cx - 6, cy + 4, cx + 6, cy + 4, fg);
+      else if (k.id === "down")  fillTri(cx, cy + 5, cx - 6, cy - 4, cx + 6, cy - 4, fg);
+      else if (k.id === "left")  fillTri(cx - 5, cy, cx + 4, cy - 6, cx + 4, cy + 6, fg);
+      else if (k.id === "right") fillTri(cx + 5, cy, cx - 4, cy - 6, cx - 4, cy + 6, fg);
+    }
   }
+}
 
-  var scTxt = "S:" + score;
-  gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 5, 7, C_WHITE, C_HUD_BG, 1);
+function drawHUD(now) {
+  if (curSliceY < HUD_H) {
+    gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
+    gDrawFastHLine(0, HUD_H - 1, SCREEN_W, C_HUD_BDR);
+
+    gFillRoundRect(4, 3, 18, 16, 4, C_HUD_BDR);
+    gDrawText("X", 10, 7, C_WHITE, C_HUD_BDR, 1);
+
+    gFillRoundRect(25, 3, 24, 16, 4, C_HUD_BDR);
+    gDrawText(is3DMode ? "3D" : "2D", 31, 7, C_GOLD, C_HUD_BDR, 1);
+
+    gFillRoundRect(52, 3, 16, 16, 4, showTouchDebug ? C_RED : C_HUD_BDR);
+    gDrawText("?", 57, 7, C_WHITE, showTouchDebug ? C_RED : C_HUD_BDR, 1);
+
+    var hpCol = (player.hp > 55) ? C_GREEN : ((player.hp > 25) ? C_GOLD : C_RED);
+    gDrawText("HP:" + player.hp, 72, 7, hpCol, C_HUD_BG, 1);
+    gDrawText("AM:" + player.ammo, 116, 7, player.ammo > 0 ? C_CYAN : C_GOLD, C_HUD_BG, 1);
+
+    if (player.hasKey) {
+      gFillRect(156, 6, 10, 10, C_GOLD);
+      gDrawText("K", 158, 7, C_BLACK, C_GOLD, 1);
+    }
+
+    var scTxt = "S:" + score;
+    gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 5, 7, C_WHITE, C_HUD_BG, 1);
+  }
 
   if (modeToastText && now < modeToastUntil) {
     gFillRoundRect(25, HUD_H + 4, 56, 16, 6, C_HUD_BG);
@@ -1650,22 +1965,17 @@ function drawHUD(now) {
     gDrawText(msgText, ((SCREEN_W - mw) >> 1) + 6, HUD_H + 8, C_GOLD, C_HUD_BG, 1);
   }
 
-  if (gameState === STATE_PLAY) {
-    gFillRoundRect(SCREEN_W - 56, SCREEN_H - 28, 50, 22, 6, C_RED);
-    gDrawRoundRect(SCREEN_W - 56, SCREEN_H - 28, 50, 22, 6, C_WHITE);
-    gDrawText("FIRE", SCREEN_W - 43, SCREEN_H - 21, C_WHITE, C_RED, 1);
-  }
+  drawTouchControlsSlice();
 }
 
 var lastRawTouch = { down: false, x: 0, y: 0 };
 
-function drawScene(now) {
+function renderSceneSlice(now) {
   if (is3DMode) {
-    beginFrame(CEIL_BANDS[0]);
-    draw3DFirstPerson(now);
-    drawMiniRadar();
+    draw3DFirstPersonSlice(now);
+    drawMiniRadarSlice();
   } else {
-    draw2DTacticalView();
+    draw2DTacticalViewSlice();
   }
 
   var i, pt;
@@ -1684,34 +1994,44 @@ function drawScene(now) {
 
   if (gameState === STATE_TITLE) {
     var tw = Math.min(SCREEN_W - 20, 236);
+    var th = Math.min(96, SCREEN_H - HUD_H - 8);
     var tx = (SCREEN_W - tw) >> 1;
-    var ty = (SCREEN_H - 96) >> 1;
-    gFillRoundRect(tx, ty, tw, 96, 10, C_HUD_BG);
-    gDrawRoundRect(tx, ty, tw, 96, 10, C_GOLD);
-    gDrawText("SECTOR-9: ARMY FPS", tx + ((tw - 144) >> 1), ty + 10, C_GOLD, C_HUD_BG, 2);
-    gDrawText("Left Drag: Move/Turn | FIRE: Shoot", tx + ((tw - 204) >> 1), ty + 34, C_WHITE, C_HUD_BG, 1);
-    gDrawText("WASD/Arrows + 5/Space | 0 = 2D/3D", tx + ((tw - 198) >> 1), ty + 48, C_CYAN, C_HUD_BG, 1);
-    gDrawText("Tap or Press 5 to Enter Bunker", tx + ((tw - 180) >> 1), ty + 64, C_GREEN, C_HUD_BG, 1);
-    gDrawText(touchModeLabel, tx + 10, ty + 80, C_RING_BG, C_HUD_BG, 1);
+    var ty = Math.max(HUD_H + 4, (SCREEN_H - th) >> 1);
+    if (ty + th > curSliceY && ty < curSliceY + curSliceH) {
+      gFillRoundRect(tx, ty, tw, th, 10, C_HUD_BG);
+      gDrawRoundRect(tx, ty, tw, th, 10, C_GOLD);
+      gDrawText("SECTOR-9: ARMY FPS", tx + ((tw - 144) >> 1), ty + 10, C_GOLD, C_HUD_BG, 2);
+      gDrawText("Touch D-Pad + FIRE | Drag Aim", tx + ((tw - 174) >> 1), ty + 34, C_WHITE, C_HUD_BG, 1);
+      gDrawText("WASD/Arrows + 5/Space | 0 = 2D/3D", tx + ((tw - 198) >> 1), ty + 48, C_CYAN, C_HUD_BG, 1);
+      gDrawText("Tap or Press 5 to Enter Bunker", tx + ((tw - 180) >> 1), ty + 64, C_GREEN, C_HUD_BG, 1);
+      gDrawText(touchModeLabel, tx + 10, ty + th - 15, C_RING_BG, C_HUD_BG, 1);
+    }
   } else if (gameState === STATE_CLEAR) {
     var cw = 180, cx = (SCREEN_W - cw) >> 1, cy = (SCREEN_H - 40) >> 1;
-    gFillRoundRect(cx, cy, cw, 40, 8, C_HUD_BG);
-    gDrawRoundRect(cx, cy, cw, 40, 8, C_GREEN);
-    gDrawText("SECTOR " + levelNum + " CLEAR!", cx + 22, cy + 13, C_GREEN, C_HUD_BG, 2);
+    if (cy + 40 > curSliceY && cy < curSliceY + curSliceH) {
+      gFillRoundRect(cx, cy, cw, 40, 8, C_HUD_BG);
+      gDrawRoundRect(cx, cy, cw, 40, 8, C_GREEN);
+      gDrawText("SECTOR " + levelNum + " CLEAR!", cx + 22, cy + 13, C_GREEN, C_HUD_BG, 2);
+    }
   } else if (isPaused) {
     var pw = 110, px = (SCREEN_W - pw) >> 1, py = (SCREEN_H - 34) >> 1;
-    gFillRoundRect(px, py, pw, 34, 8, C_HUD_BG);
-    gDrawRoundRect(px, py, pw, 34, 8, C_WHITE);
-    gDrawText("PAUSED", px + 30, py + 10, C_WHITE, C_HUD_BG, 2);
+    if (py + 34 > curSliceY && py < curSliceY + curSliceH) {
+      gFillRoundRect(px, py, pw, 34, 8, C_HUD_BG);
+      gDrawRoundRect(px, py, pw, 34, 8, C_WHITE);
+      gDrawText("PAUSED", px + 30, py + 10, C_WHITE, C_HUD_BG, 2);
+    }
   } else if (gameState === STATE_GAME_OVER) {
     var gw = Math.min(SCREEN_W - 24, 214);
     var gx2 = (SCREEN_W - gw) >> 1;
-    var gy2 = (SCREEN_H - 70) >> 1;
-    gFillRoundRect(gx2, gy2, gw, 70, 10, C_HUD_BG);
-    gDrawRoundRect(gx2, gy2, gw, 70, 10, C_RED);
-    gDrawText("DOWN! SCORE: " + score + " B:" + bestScore, gx2 + ((gw - 150) >> 1), gy2 + 14, C_WHITE, C_HUD_BG, 1);
-    gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 36, 96, 22, 6, C_GOLD);
-    gDrawText("RETRY", gx2 + ((gw - 30) >> 1), gy2 + 43, C_BLACK, C_GOLD, 1);
+    var gy2 = Math.max(HUD_H + 4, (SCREEN_H - 70) >> 1);
+    if (gy2 + 70 > curSliceY && gy2 < curSliceY + curSliceH) {
+      var goStr = "DOWN! SCORE: " + score + " B:" + bestScore;
+      gFillRoundRect(gx2, gy2, gw, 70, 10, C_HUD_BG);
+      gDrawRoundRect(gx2, gy2, gw, 70, 10, C_RED);
+      gDrawText(goStr, gx2 + Math.max(6, ((gw - goStr.length * 6) >> 1)), gy2 + 14, C_WHITE, C_HUD_BG, 1);
+      gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 36, 96, 22, 6, C_GOLD);
+      gDrawText("RETRY", gx2 + ((gw - 30) >> 1), gy2 + 43, C_BLACK, C_GOLD, 1);
+    }
   }
 
   if (showTouchDebug) {
@@ -1721,15 +2041,41 @@ function drawScene(now) {
     var dbg = "D:" + (lastRawTouch.down ? 1 : 0) + " X:" + lastRawTouch.x + " Y:" + lastRawTouch.y + " " + touchDiscoveredKeys;
     gDrawText(dbg.slice(0, 48), 8, HUD_H + 17, C_CYAN, C_HUD_BG, 1);
   }
+}
 
-  endFrame();
+function drawScene(now) {
+  if (is3DMode) prepare3DFrame();
+
+  var bg = is3DMode ? CEIL_BANDS[0] : C_MAP_FLOOR;
+  if (renderMode === "sprite") {
+    for (curSliceY = 0; curSliceY < SCREEN_H; curSliceY += SLICE_H) {
+      curSliceH = Math.min(SLICE_H, SCREEN_H - curSliceY);
+      G.bindSprite(true);
+      G.fillScreen(bg);
+      renderSceneSlice(now);
+      G.bindSprite(false);
+      G.pushSprite(0, curSliceY);
+    }
+  } else if (renderMode === "k3d") {
+    curSliceY = 0;
+    curSliceH = SCREEN_H;
+    Kryon3D.clear(bg);
+    renderSceneSlice(now);
+    Kryon3D.render(0, 0);
+  } else {
+    curSliceY = 0;
+    curSliceH = SCREEN_H;
+    G.fillScreen(bg);
+    renderSceneSlice(now);
+  }
 }
 
 /* ---------------------------------------------------------
-   8. INPUT HANDLING (FPS Touch + Trackball + Keyboard)
+   8. INPUT HANDLING (Touch D-Pad + Drag Look + Trackball + Keys)
    --------------------------------------------------------- */
 var touchWasDown = false;
 var touchConsumed = false;
+var touchStartedOnKey = false;
 var lastTouchDownTime = 0;
 var touchOriginX = 0, touchOriginY = 0;
 var touchLastX = 0;
@@ -1738,6 +2084,18 @@ var keyFwdTimer = 0, keyTurnTimer = 0;
 
 var isHolding = false, holdTriggered = false, holdStartTime = 0, holdX = 0, holdY = 0;
 var HOLD_DURATION = 1200;
+
+function findTouchKey(tx, ty) {
+  if (!HAS_TOUCH_PAD) return null;
+  var i, k, pad = 2;
+  for (i = 0; i < TOUCH_KEYS.length; i++) {
+    k = TOUCH_KEYS[i];
+    if (tx >= k.x - pad && tx <= k.x + k.w + pad && ty >= k.y - pad && ty <= k.y + k.h + pad) {
+      return k.id;
+    }
+  }
+  return null;
+}
 
 function handleInput(now, dt) {
   if (keyFwdTimer > 0)  { keyFwdTimer -= dt;  if (keyFwdTimer <= 0)  player.fwdInput = 0; }
@@ -1762,6 +2120,8 @@ function handleInput(now, dt) {
     if (!touchWasDown) {
       touchWasDown = true;
       touchConsumed = false;
+      touchStartedOnKey = false;
+      activeTouchKey = null;
       touchOriginX = tx;
       touchOriginY = ty;
       touchLastX = tx;
@@ -1799,11 +2159,9 @@ function handleInput(now, dt) {
         return;
       }
 
-      if (gameState === STATE_PLAY && ty >= SCREEN_H - 32 && tx >= SCREEN_W - 60 && now >= controlLockUntil) {
+      if (gameState === STATE_PLAY && findTouchKey(tx, ty) !== null) {
         isHolding = false;
-        touchConsumed = true;
-        firePlayerWeapon(now);
-        return;
+        touchStartedOnKey = true;
       }
     }
 
@@ -1812,27 +2170,54 @@ function handleInput(now, dt) {
     }
 
     if (!touchConsumed && gameState === STATE_PLAY && !isPaused && now >= controlLockUntil && ty > HUD_H + 4) {
-      if (!touchOnRightLook) {
-        var dx = tx - touchOriginX;
-        var dy = touchOriginY - ty;
-        player.turnInput = clamp(dx / 26, -1.0, 1.0);
-        player.fwdInput  = clamp(dy / 26, -1.0, 1.0);
-        if (Math.abs(player.turnInput) < 0.15) player.turnInput = 0;
-        if (Math.abs(player.fwdInput) < 0.15)  player.fwdInput = 0;
+      var hitKey = findTouchKey(tx, ty);
+      if (hitKey !== null) {
+        isHolding = false;
+        activeTouchKey = hitKey;
+        if (hitKey === "fire") {
+          if (keyFwdTimer <= 0) player.fwdInput = 0;
+          if (keyTurnTimer <= 0) player.turnInput = 0;
+          firePlayerWeapon(now);
+        } else if (hitKey === "up") {
+          player.fwdInput = 1; player.turnInput = 0;
+        } else if (hitKey === "down") {
+          player.fwdInput = -1; player.turnInput = 0;
+        } else if (hitKey === "left") {
+          player.turnInput = -1; player.fwdInput = 0;
+        } else if (hitKey === "right") {
+          player.turnInput = 1; player.fwdInput = 0;
+        }
       } else {
-        var dLook = tx - touchLastX;
-        player.ang += dLook * 0.015;
-        touchLastX = tx;
+        activeTouchKey = null;
+        if (!touchStartedOnKey) {
+          if (!touchOnRightLook) {
+            var dx = tx - touchOriginX;
+            var dy = touchOriginY - ty;
+            player.turnInput = clamp(dx / 26, -1.0, 1.0);
+            player.fwdInput  = clamp(dy / 26, -1.0, 1.0);
+            if (Math.abs(player.turnInput) < 0.15) player.turnInput = 0;
+            if (Math.abs(player.fwdInput) < 0.15)  player.fwdInput = 0;
+          } else {
+            var dLook = tx - touchLastX;
+            player.ang += dLook * 0.015;
+            touchLastX = tx;
+          }
+        } else {
+          if (keyFwdTimer <= 0) player.fwdInput = 0;
+          if (keyTurnTimer <= 0) player.turnInput = 0;
+        }
       }
     }
   } else if (touchWasDown && (now - lastTouchDownTime > 45)) {
-    if (!touchConsumed && gameState === STATE_PLAY && !isPaused && !holdTriggered &&
+    if (!touchConsumed && !touchStartedOnKey && gameState === STATE_PLAY && !isPaused && !holdTriggered &&
         touchOnRightLook && (now - holdStartTime < 350) && Math.abs(lastRawTouch.x - touchOriginX) < 12 &&
         now >= controlLockUntil) {
       firePlayerWeapon(now);
     }
     touchWasDown = false;
     touchConsumed = false;
+    touchStartedOnKey = false;
+    activeTouchKey = null;
     isHolding = false;
     if (keyFwdTimer <= 0) player.fwdInput = 0;
     if (keyTurnTimer <= 0) player.turnInput = 0;
@@ -1842,7 +2227,7 @@ function handleInput(now, dt) {
   if (tb.dx !== 0 || tb.dy !== 0 || tb.click) {
     if (gameState === STATE_PLAY) {
       if (tb.dx !== 0) { player.turnInput = clamp(tb.dx, -1, 1); keyTurnTimer = 0.14; }
-      if (tb.dy < 0) { player.fwdInput = clamp(-tb.dy, -1, 1); keyFwdTimer = 0.16; }
+      if (tb.dy !== 0) { player.fwdInput = clamp(-tb.dy, -1, 1); keyFwdTimer = 0.16; }
     }
     if (tb.click && now >= controlLockUntil) {
       if (gameState === STATE_TITLE || gameState === STATE_GAME_OVER) startNewGame();
@@ -1853,34 +2238,35 @@ function handleInput(now, dt) {
 
   var key = halReadKey();
   if (key) {
-    if (key === "q" || key === "Q" || key === "Escape" || key === "ESC") {
+    var low = key.toLowerCase();
+    if (low === "q" || low === "escape" || low === "esc" || key === "\x1b") {
       shouldExit = true; return;
     }
-    if (key === "0" || key === "m" || key === "M") {
+    if (key === "0" || low === "m") {
       toggle2D3D(now); return;
     }
-    if (key === "i" || key === "I") {
+    if (low === "i") {
       showTouchDebug = !showTouchDebug; return;
     }
-    if (key === "p" || key === "P") {
+    if (low === "p") {
       if (gameState === STATE_PLAY) { isPaused = !isPaused; if (!isPaused) controlLockUntil = now + 260; }
       return;
     }
 
-    if (key === "2" || key === "w" || key === "W" || key === "UP" || key === "ArrowUp") {
+    if (key === "2" || low === "w" || low === "up" || low === "arrowup" || key === "UP" || low === "key_up") {
       player.fwdInput = 1; keyFwdTimer = 0.18;
-    } else if (key === "8" || key === "s" || key === "S" || key === "DOWN" || key === "ArrowDown") {
+    } else if (key === "8" || low === "s" || low === "down" || low === "arrowdown" || key === "DOWN" || low === "key_down") {
       player.fwdInput = -1; keyFwdTimer = 0.18;
-    } else if (key === "4" || key === "a" || key === "A" || key === "LEFT" || key === "ArrowLeft") {
+    } else if (key === "4" || low === "a" || low === "left" || low === "arrowleft" || key === "LEFT" || low === "key_left") {
       player.turnInput = -1; keyTurnTimer = 0.16;
-    } else if (key === "6" || key === "d" || key === "D" || key === "RIGHT" || key === "ArrowRight") {
+    } else if (key === "6" || low === "d" || low === "right" || low === "arrowright" || key === "RIGHT" || low === "key_right") {
       player.turnInput = 1; keyTurnTimer = 0.16;
-    } else if (key === "5" || key === "Enter" || key === "\n" || key === "\r" || key === " " || key === "*") {
+    } else if (key === "5" || low === "enter" || low === "return" || low === "space" || key === "\n" || key === "\r" || key === " " || key === "*") {
       if (now < controlLockUntil) return;
       if (gameState === STATE_TITLE || gameState === STATE_GAME_OVER) startNewGame();
       else if (isPaused) { isPaused = false; controlLockUntil = now + 260; }
       else if (gameState === STATE_PLAY) firePlayerWeapon(now);
-    } else if (key === "r" || key === "R" || key === "#") {
+    } else if (low === "r" || key === "#") {
       startNewGame();
     }
   }
@@ -1891,17 +2277,26 @@ function handleInput(now, dt) {
    --------------------------------------------------------- */
 function main() {
   discoverHAL();
+  setupTouchControls();
   STRIP_W = Math.max(3, Math.floor(SCREEN_W / 80));
   NUM_COLS = Math.ceil(SCREEN_W / STRIP_W);
   var c;
-  for (c = 0; c < NUM_COLS; c++) zBuf.push(999);
+  for (c = 0; c < NUM_COLS; c++) {
+    zBuf.push(999);
+    _colDrawStart.push(0);
+    _colDrawEnd.push(0);
+    _colColor.push(0);
+    _colTrimC.push(-1);
+    _colTrimY.push(0);
+    _colTrimH.push(0);
+  }
 
   loadBestScore();
   initDoubleBuffer();
   loadLevel(1);
 
   var prevTime = nowMs();
-  var now, dt;
+  var now, dt, frameTime;
 
   while (!shouldExit) {
     now = nowMs();
@@ -1916,10 +2311,14 @@ function main() {
     updateSimulation(dt, now);
     drawScene(now);
 
-    System.delay(16);
+    frameTime = nowMs() - now;
+    System.delay((frameTime >= 0 && frameTime < 16) ? (16 - frameTime) : 2);
   }
 
   releaseDoubleBuffer();
+  if (typeof System !== "undefined" && typeof System.exit === "function") {
+    System.exit();
+  }
 }
 
 main();
