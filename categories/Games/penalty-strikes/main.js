@@ -11,6 +11,7 @@ var GLOBAL_OBJ = (function () { return this; })();
 
 var SCREEN_W = 320;
 var SCREEN_H = 240;
+var SLICE_H = 30;
 
 /* ---------------------------------------------------------
    1. RUNTIME & HAL AUTO-DISCOVERY ADAPTER
@@ -290,27 +291,44 @@ function halReadTouch(now) {
 }
 
 function halReadKey() {
-  var k = null;
+  var ev = null;
   if (typeof Keyboard !== "undefined") {
-    if (typeof Keyboard.read === "function") k = Keyboard.read();
-    else if (typeof Keyboard.getKey === "function") k = Keyboard.getKey();
+    if (typeof Keyboard.getEvent === "function") {
+      ev = Keyboard.getEvent();
+      if (!ev) return "";
+      if (typeof ev === "object") {
+        if (ev.char && ev.char.length === 1) {
+          var cc = ev.char.charCodeAt(0);
+          if (cc >= 32 && cc < 127) return ev.char;
+        }
+        if (ev.name) return String(ev.name);
+        if (ev.char && ev.char.length > 0 && ev.char.charCodeAt(0) > 0) return String(ev.char);
+        if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
+        return "";
+      }
+      return String(ev);
+    }
+    if (typeof Keyboard.read === "function") ev = Keyboard.read();
+    else if (typeof Keyboard.getKey === "function") ev = Keyboard.getKey();
     else if (typeof Keyboard.available === "function" && Keyboard.available()) {
-      k = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
+      ev = (typeof Keyboard.getChar === "function") ? Keyboard.getChar() : null;
     }
   } else if (typeof System !== "undefined" && typeof System.getKey === "function") {
-    k = System.getKey();
+    ev = System.getKey();
   }
-  if (!k) return "";
-  if (typeof k === "object") {
-    if (k.key) return String(k.key);
-    if (k.char) return String(k.char);
-    if (typeof k.code === "number" && k.code > 0) return String.fromCharCode(k.code);
+  if (!ev) return "";
+  if (typeof ev === "object") {
+    if (ev.name) return String(ev.name);
+    if (ev.key) return String(ev.key);
+    if (ev.char) return String(ev.char);
+    if (typeof ev.code === "number" && ev.code > 0) return String.fromCharCode(ev.code);
     return "";
   }
-  return String(k);
+  return String(ev);
 }
 
 var _tbState = { dx: 0, dy: 0, click: false };
+var _tbClickWasDown = false;
 
 function halReadTrackball() {
   _tbState.dx = 0;
@@ -318,27 +336,45 @@ function halReadTrackball() {
   _tbState.click = false;
   if (typeof Trackball === "undefined") return _tbState;
 
-  var r = null;
-  if (typeof Trackball.read === "function") r = Trackball.read();
-  else if (typeof Trackball.get === "function") r = Trackball.get();
-  else if (typeof Trackball.poll === "function") r = Trackball.poll();
+  var rawClick = false;
 
-  if (r) {
-    if (r.up) _tbState.dy = -1;
-    else if (r.down) _tbState.dy = 1;
-    else if (typeof r.dy === "number") _tbState.dy = r.dy;
+  if (typeof Trackball.getDelta === "function") {
+    var d = Trackball.getDelta();
+    if (d) {
+      if (typeof d.dx === "number") _tbState.dx = d.dx;
+      if (typeof d.dy === "number") _tbState.dy = d.dy;
+    }
+    if (typeof Trackball.isClicked === "function") {
+      rawClick = !!Trackball.isClicked();
+    }
+  } else {
+    var r = null;
+    if (typeof Trackball.read === "function") r = Trackball.read();
+    else if (typeof Trackball.get === "function") r = Trackball.get();
+    else if (typeof Trackball.poll === "function") r = Trackball.poll();
 
-    if (r.left) _tbState.dx = -1;
-    else if (r.right) _tbState.dx = 1;
-    else if (typeof r.dx === "number") _tbState.dx = r.dx;
+    if (r) {
+      if (r.up) _tbState.dy = -1;
+      else if (r.down) _tbState.dy = 1;
+      else if (typeof r.dy === "number") _tbState.dy = r.dy;
 
-    _tbState.click = !!(r.click || r.enter || r.pressed);
+      if (r.left) _tbState.dx = -1;
+      else if (r.right) _tbState.dx = 1;
+      else if (typeof r.dx === "number") _tbState.dx = r.dx;
+
+      rawClick = !!(r.click || r.enter || r.pressed);
+    }
   }
+
+  if (rawClick && !_tbClickWasDown) {
+    _tbState.click = true;
+  }
+  _tbClickWasDown = rawClick;
   return _tbState;
 }
 
 /* ---------------------------------------------------------
-   2. MATH, REALISTIC PALETTE & DOUBLE-BUFFER GRAPHICS
+   2. MATH, REALISTIC PALETTE & SLICED DOUBLE-BUFFER GRAPHICS
    --------------------------------------------------------- */
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -435,19 +471,24 @@ var C_BLACK      = rgb565(16, 18, 24);
 var C_RING_BG    = rgb565(172, 198, 242);
 
 var renderMode = "direct";
+var curSliceY = 0;
+var curSliceH = 240;
 
 function initDoubleBuffer() {
-  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
-    if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
-      renderMode = "k3d";
-      return;
-    }
-  }
-  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function") {
+  var bufH = Math.min(SLICE_H, SCREEN_H);
+  if (typeof G.createSprite === "function" && typeof G.bindSprite === "function" && typeof G.pushSprite === "function") {
     try {
-      if (G.createSprite(SCREEN_W, SCREEN_H)) {
+      if (G.createSprite(SCREEN_W, bufH)) {
         G.bindSprite(true);
         renderMode = "sprite";
+        return;
+      }
+    } catch (e) {}
+  }
+  if (typeof Kryon3D !== "undefined" && typeof Kryon3D.begin === "function") {
+    try {
+      if (Kryon3D.begin(SCREEN_W, SCREEN_H, 16)) {
+        renderMode = "k3d";
         return;
       }
     } catch (e) {}
@@ -456,10 +497,13 @@ function initDoubleBuffer() {
 }
 
 function releaseDoubleBuffer() {
-  if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
-    Kryon3D.end();
-  } else if (renderMode === "sprite" && typeof G.bindSprite === "function") {
+  if (renderMode === "sprite" && typeof G.bindSprite === "function") {
     G.bindSprite(false);
+    if (typeof G.deleteSprite === "function") {
+      try { G.deleteSprite(); } catch (e) {}
+    }
+  } else if (renderMode === "k3d" && typeof Kryon3D !== "undefined" && typeof Kryon3D.end === "function") {
+    Kryon3D.end();
   }
 }
 
@@ -468,19 +512,42 @@ function beginFrame(bgColor) {
   else G.fillScreen(bgColor);
 }
 
-function endFrame() {
-  if (renderMode === "k3d") Kryon3D.render(0, 0);
-  else if (renderMode === "sprite" && typeof G.pushSprite === "function") G.pushSprite(0, 0);
+function endFrame(sliceY) {
+  if (renderMode === "sprite") G.pushSprite(0, sliceY | 0);
+  else if (renderMode === "k3d") Kryon3D.render(0, 0);
 }
 
 function gDrawPixel(x, y, c) {
-  x = x | 0; y = y | 0;
-  if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H) return;
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  if (x < 0 || y < 0 || x >= SCREEN_W || y >= curSliceH) return;
   G.drawPixel(x, y, c);
 }
 
+function gDrawFastHLine(x, y, w, c) {
+  x = x | 0;
+  y = (y | 0) - curSliceY;
+  w = w | 0;
+  if (y < 0 || y >= curSliceH || w <= 0) return;
+  if (x < 0) { w += x; x = 0; }
+  if (x + w > SCREEN_W) w = SCREEN_W - x;
+  if (w <= 0) return;
+  if (typeof G.drawFastHLine === "function") {
+    G.drawFastHLine(x, y, w, c);
+  } else if (typeof G.fillRect === "function") {
+    G.fillRect(x, y, w, 1, c);
+  } else {
+    G.drawLine(x, y, x + w - 1, y, c);
+  }
+}
+
 function gDrawLine(x0, y0, x1, y1, c) {
-  G.drawLine(x0 | 0, y0 | 0, x1 | 0, y1 | 0, c);
+  var iy0 = y0 | 0;
+  var iy1 = y1 | 0;
+  var minY = iy0 < iy1 ? iy0 : iy1;
+  var maxY = iy0 > iy1 ? iy0 : iy1;
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+  G.drawLine(x0 | 0, iy0 - curSliceY, x1 | 0, iy1 - curSliceY, c);
 }
 
 function drawThickLine(x0, y0, x1, y1, thickness, c) {
@@ -497,50 +564,68 @@ function drawThickLine(x0, y0, x1, y1, thickness, c) {
 
 function gFillRect(x, y, w, h, c) {
   if (w <= 0 || h <= 0) return;
-  G.fillRect(x | 0, y | 0, w | 0, h | 0, c);
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
+  G.fillRect(x | 0, iy - curSliceY, w | 0, ih, c);
 }
 
 function gDrawRect(x, y, w, h, c) {
   x = x | 0; y = y | 0; w = w | 0; h = h | 0;
   if (w <= 0 || h <= 0) return;
+  if (y + h <= curSliceY || y >= curSliceY + curSliceH) return;
   if (typeof G.drawRect === "function") {
-    G.drawRect(x, y, w, h, c);
+    G.drawRect(x, y - curSliceY, w, h, c);
   } else {
-    gDrawLine(x, y, x + w - 1, y, c);
-    gDrawLine(x, y + h - 1, x + w - 1, y + h - 1, c);
+    gDrawFastHLine(x, y, w, c);
+    gDrawFastHLine(x, y + h - 1, w, c);
     gDrawLine(x, y, x, y + h - 1, c);
     gDrawLine(x + w - 1, y, x + w - 1, y + h - 1, c);
   }
 }
 
 function gDrawRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.drawRoundRect === "function") {
-    G.drawRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.drawRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gDrawRect(x, y, w, h, c);
+    gDrawRect(x, iy, w, ih, c);
   }
 }
 
 function gFillRoundRect(x, y, w, h, r, c) {
+  if (w <= 0 || h <= 0) return;
+  var iy = y | 0;
+  var ih = h | 0;
+  if (iy + ih <= curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.fillRoundRect === "function") {
-    G.fillRoundRect(x | 0, y | 0, w | 0, h | 0, r | 0, c);
+    G.fillRoundRect(x | 0, iy - curSliceY, w | 0, ih, r | 0, c);
   } else {
-    gFillRect(x, y, w, h, c);
+    gFillRect(x, iy, w, ih, c);
   }
 }
 
 function gFillCircle(x, y, r, c) {
   r = r | 0;
   if (r <= 0) { gDrawPixel(x, y, c); return; }
-  G.fillCircle(x | 0, y | 0, r, c);
+  var iy = y | 0;
+  if (iy + r < curSliceY || iy - r >= curSliceY + curSliceH) return;
+  G.fillCircle(x | 0, iy - curSliceY, r, c);
 }
 
 function gDrawText(txt, x, y, fg, bg, font) {
+  var f = font || 1;
+  var ch = (f === 2) ? 20 : 12;
+  var iy = y | 0;
+  if (iy + ch < curSliceY || iy >= curSliceY + curSliceH) return;
   if (typeof G.setTextColor === "function") {
     if (typeof bg === "number" && bg >= 0) G.setTextColor(fg, bg);
     else G.setTextColor(fg);
   }
-  G.drawString(String(txt), x | 0, y | 0, font || 1);
+  G.drawString(String(txt), x | 0, iy - curSliceY, f);
 }
 
 var _qx = [0, 0, 0, 0];
@@ -557,10 +642,22 @@ function fillQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
     if (_qy[i] < minY) minY = _qy[i];
     if (_qy[i] > maxY) maxY = _qy[i];
   }
-  var yStart = Math.max(0, Math.floor(minY));
-  var yEnd = Math.min(SCREEN_H - 1, Math.ceil(maxY));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
 
-  var y, j, leftX, rightX, ix, yA, yB;
+  if (typeof G.fillTriangle === "function") {
+    var gy0 = (y0 | 0) - curSliceY;
+    var gy1 = (y1 | 0) - curSliceY;
+    var gy2 = (y2 | 0) - curSliceY;
+    var gy3 = (y3 | 0) - curSliceY;
+    G.fillTriangle(x0 | 0, gy0, x1 | 0, gy1, x2 | 0, gy2, color);
+    G.fillTriangle(x0 | 0, gy0, x2 | 0, gy2, x3 | 0, gy3, color);
+    return;
+  }
+
+  var yStart = Math.max(curSliceY, Math.floor(minY));
+  var yEnd = Math.min(curSliceY + curSliceH - 1, Math.ceil(maxY));
+
+  var y, j, leftX, rightX, ix, yA, yB, lx, rx;
   for (y = yStart; y <= yEnd; y++) {
     leftX = 99999;
     rightX = -99999;
@@ -577,16 +674,35 @@ function fillQuad(x0, y0, x1, y1, x2, y2, x3, y3, color) {
       if (rightX < 0 || leftX >= SCREEN_W) continue;
       if (leftX < 0) leftX = 0;
       if (rightX >= SCREEN_W) rightX = SCREEN_W - 1;
-      gDrawLine(Math.round(leftX), y, Math.round(rightX), y, color);
+      lx = Math.round(leftX);
+      rx = Math.round(rightX);
+      gDrawFastHLine(lx, y, rx - lx + 1, color);
     }
   }
 }
 
 function fillTri(x0, y0, x1, y1, x2, y2, color) {
+  var minY = Math.min(y0, Math.min(y1, y2));
+  var maxY = Math.max(y0, Math.max(y1, y2));
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+
+  if (typeof G.fillTriangle === "function") {
+    G.fillTriangle(
+      x0 | 0, (y0 | 0) - curSliceY,
+      x1 | 0, (y1 | 0) - curSliceY,
+      x2 | 0, (y2 | 0) - curSliceY,
+      color
+    );
+    return;
+  }
   fillQuad(x0, y0, x1, y1, x2, y2, x2, y2, color);
 }
 
 function drawLimb(ax, ay, bx, by, wA, wB, col) {
+  var minY = (ay < by ? ay : by) - Math.max(wA, wB) - 1;
+  var maxY = (ay > by ? ay : by) + Math.max(wA, wB) + 1;
+  if (maxY < curSliceY || minY >= curSliceY + curSliceH) return;
+
   var dx = bx - ax;
   var dy = by - ay;
   var len = FM.sqrt(dx * dx + dy * dy);
@@ -607,29 +723,22 @@ function drawLimb(ax, ay, bx, by, wA, wB, col) {
   if (wB >= 1.3) gFillCircle(bx, by, Math.round(wB), col);
 }
 
-function fillEllipse(cx, cy, rx, ry, color) {
-  var iry = Math.round(ry);
-  if (iry <= 0 || rx <= 0) return;
-  var icx = Math.round(cx);
-  var icy = Math.round(cy);
-  var dy, py, norm, sq, dx, x0, x1;
-  for (dy = -iry; dy <= iry; dy++) {
-    py = icy + dy;
-    if (py < 0 || py >= SCREEN_H) continue;
-    norm = dy / iry;
-    sq = 1 - norm * norm;
-    if (sq < 0) sq = 0;
-    dx = Math.round(rx * FM.sqrt(sq));
-    x0 = icx - dx;
-    x1 = icx + dx;
-    if (x1 < 0 || x0 >= SCREEN_W) continue;
-    if (x0 < 0) x0 = 0;
-    if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
-    gDrawLine(x0, py, x1, py, color);
+function fillEllipseFast(cx, cy, rx, ry, color) {
+  var irx = Math.max(1, Math.round(rx));
+  var iry = Math.max(1, Math.round(ry));
+  if (cy + iry < curSliceY || cy - iry >= curSliceY + curSliceH) return;
+
+  if (typeof G.fillEllipse === "function") {
+    G.fillEllipse(cx | 0, (cy | 0) - curSliceY, irx, iry, color);
+  } else if (typeof G.fillRoundRect === "function") {
+    gFillRoundRect(cx - irx, cy - iry, irx * 2, iry * 2, iry, color);
+  } else {
+    gFillCircle(cx, cy, Math.max(2, Math.round(ry * 1.2)), color);
   }
 }
 
 function drawCircleOutline(cx, cy, r, color) {
+  if (cy + r < curSliceY - 1 || cy - r >= curSliceY + curSliceH + 1) return;
   var steps = 16;
   var step = 6.2831853 / steps;
   var prevX = cx + r;
@@ -791,7 +900,7 @@ var trailPool = [];
 (function initTrail() {
   var i;
   for (i = 0; i < MAX_TRAIL; i++) {
-    trailPool.push({ active: false, wx: 0, wy: 0, wz: 0 });
+    trailPool.push({ active: false, wx: 0, wy: 0, wz: 0, px: 0, py: 0, pr: 1 });
   }
 })();
 var trailTick = 0;
@@ -809,20 +918,23 @@ var _p0 = { x: 0, y: 0, groundY: 0, scale: 1 };
 var _p1 = { x: 0, y: 0, groundY: 0, scale: 1 };
 var _p2 = { x: 0, y: 0, groundY: 0, scale: 1 };
 var _p3 = { x: 0, y: 0, groundY: 0, scale: 1 };
-var _p4 = { x: 0, y: 0, groundY: 0, scale: 1 };
-var _p5 = { x: 0, y: 0, groundY: 0, scale: 1 };
-var _p6 = { x: 0, y: 0, groundY: 0, scale: 1 };
-var _p7 = { x: 0, y: 0, groundY: 0, scale: 1 };
 
-var _sk = {
-  px: 0, py: 0, nx: 0, ny: 0, hx: 0, hy: 0,
-  shLx: 0, shLy: 0, shRx: 0, shRy: 0,
-  elLx: 0, elLy: 0, elRx: 0, elRy: 0,
-  haLx: 0, haLy: 0, haRx: 0, haRy: 0,
-  hpLx: 0, hpLy: 0, hpRx: 0, hpRy: 0,
-  knLx: 0, knLy: 0, knRx: 0, knRy: 0,
-  ftLx: 0, ftLy: 0, ftRx: 0, ftRy: 0
-};
+function makeSkeletonPool() {
+  return {
+    s: 1, gx: 0, gy: 0, shCx: 0, shW: 8, headR: 4,
+    ux: 0, uy: -1, rx: 1, ry: 0, midTx: 0, midTy: 0,
+    minY: 0, maxY: 0,
+    px: 0, py: 0, nx: 0, ny: 0, hx: 0, hy: 0,
+    shLx: 0, shLy: 0, shRx: 0, shRy: 0,
+    elLx: 0, elLy: 0, elRx: 0, elRy: 0,
+    haLx: 0, haLy: 0, haRx: 0, haRy: 0,
+    hpLx: 0, hpLy: 0, hpRx: 0, hpRy: 0,
+    knLx: 0, knLy: 0, knRx: 0, knRy: 0,
+    ftLx: 0, ftLy: 0, ftRx: 0, ftRy: 0
+  };
+}
+var _gkSk = makeSkeletonPool();
+var _stSk = makeSkeletonPool();
 
 function spawnFx(x, y, color, count) {
   var i, s = 0, a, sp, pt;
@@ -872,7 +984,6 @@ function setupShot() {
   ball.touchedKeeper = false;
   ball.checkedLine = false;
   ball.scored = false;
-  ball.flightTime = 0;
   ball.fire = (streak >= 2);
   clearTrail();
 
@@ -1283,192 +1394,52 @@ function updateSimulation(dt) {
 }
 
 /* ---------------------------------------------------------
-   7. STADIUM, GOAL, SKELETAL RIGGED KEEPER & STRIKER
+   7. PRE-PROJECTED SLICED STADIUM, GOAL, KEEPER & STRIKER
    --------------------------------------------------------- */
-function drawStadiumBackdrop(now) {
-  var top2D = HUD_H + Math.round(SCREEN_H * 0.25);
-  var top3D = HUD_H + Math.round(SCREEN_H * 0.34);
-  var horizonY = Math.round(lerp(top2D, top3D, camTilt) + camShakeY);
-  var skyH = Math.max(0, horizonY - HUD_H - 22);
+var _bd = { horizonY: 100, skyH: 50, bandH: 8, standTop: 76, adY: 94, adScroll: 0, jumpAmp: 0.6, flTop: 27, flX0: 44, flX1: 275 };
 
-  var b, bandH = Math.max(1, Math.ceil(skyH / 6));
-  for (b = 0; b < 6; b++) {
-    var by = HUD_H + b * bandH;
-    if (by >= horizonY - 22) break;
-    gFillRect(0, by, SCREEN_W, Math.min(bandH + 1, horizonY - 22 - by), SKY_BANDS[b]);
+var TURF_BANDS = 9;
+var _turf = [];
+(function initTurf() {
+  var b;
+  for (b = 0; b < TURF_BANDS; b++) {
+    _turf.push({ y0: 0, y1: 0, col: C_TURF_A });
   }
+})();
 
-  var flX = [Math.round(SCREEN_W * 0.14), Math.round(SCREEN_W * 0.86)];
-  var flTop = HUD_H + 5;
-  var i, lx;
-  for (i = 0; i < 2; i++) {
-    lx = flX[i] + (camPanX * 0.2 | 0);
-    fillTri(lx, flTop + 4, lx - 34, horizonY - 20, lx + 34, horizonY - 20, C_FLOOD_BEAM);
-    gFillRect(lx - 1, flTop + 6, 3, Math.max(6, horizonY - 24 - flTop), C_FLOOD_POLE);
-    gFillRect(lx - 10, flTop, 20, 7, C_FLOOD_POLE);
-    gFillRect(lx - 8, flTop + 1, 16, 5, C_FLOOD_GLOW);
-  }
+var _pitchPts = {
+  wornX: 0, wornY: 0, wornRx: 20, wornRy: 4,
+  sh0x: 0, sh0y: 0, sh1x: 0, sh1y: 0, sh2x: 0, sh2y: 0, sh3x: 0, sh3y: 0,
+  gl0x: 0, gl0y: 0, gl1x: 0, gl1y: 0,
+  b6: [0, 0, 0, 0, 0, 0, 0, 0],
+  b18: [0, 0, 0, 0, 0, 0, 0, 0],
+  arcX: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  arcY: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  psX: 0, psY: 0,
+  cf0x: 0, cf0y: 0, cf0ty: 0,
+  cf1x: 0, cf1y: 0, cf1ty: 0,
+  flagBias: 6, fWave: 0
+};
 
-  var standTop = Math.max(HUD_H, horizonY - 24);
-  gFillRect(0, standTop, SCREEN_W, 4, C_STAND_ROOF);
-  gFillRect(0, standTop + 4, SCREEN_W, 9, C_STAND_UPPER);
-  gFillRect(0, standTop + 13, SCREEN_W, 6, C_STAND_LOWER);
+var _gp = [];
+(function initGp() {
+  var i;
+  for (i = 0; i < 8; i++) _gp.push({ x: 0, y: 0 });
+})();
 
-  var jumpAmp = (crowdCheerTimer > 0) ? 2.6 : 0.6;
-  var cx, colIdx, jy;
-  for (cx = 4; cx < SCREEN_W - 4; cx += 7) {
-    colIdx = ((cx / 7) | 0);
-    jy = Math.round(FM.sin(now * 0.015 + colIdx * 1.7) * jumpAmp);
-    gFillRect(cx, standTop + 6 + jy, 4, 4, C_CROWD_COLS[colIdx % 5]);
-    gFillRect(cx + 2, standTop + 13 - jy, 4, 4, C_CROWD_COLS[(colIdx + 2) % 5]);
-  }
+var _goalScr = {
+  minY: 0, maxY: 0, ripOsc: 0, postC: C_POST_HI, postRim: C_POST_SHD,
+  bx: 0, by: 0, br: 6
+};
 
-  var adY = Math.max(HUD_H, horizonY - 6);
-  var adScroll = ((now * 0.03) | 0) % 48;
-  var adCols = (crowdCheerTimer > 0) ? [C_GREEN, C_GOLD, C_GREEN] : [C_AD_BLUE, C_AD_RED, C_AD_GOLD];
-  var ax;
-  for (ax = -adScroll; ax < SCREEN_W; ax += 48) {
-    gFillRect(Math.max(0, ax), adY, Math.min(48, SCREEN_W - ax), 6, adCols[((ax + adScroll) / 48 | 0) % 3]);
-    gDrawLine(Math.max(0, ax), adY, Math.min(SCREEN_W, ax + 48), adY, C_WHITE);
-  }
-}
+var _ballScr = {
+  px: 0, py: 0, pgy: 0, pr: 8, shRx: 8, shRy: 3, minY: 0, maxY: 0,
+  spX: 0, spY: 0, sp2X: 0, sp2Y: 0, sp3X: 0, sp3Y: 0
+};
 
-function drawPitchAndMarkings(now) {
-  var bands = 9;
-  var b, y0, y1, col;
-  for (b = 0; b < bands; b++) {
-    y0 = lerp(-0.24, 1.16, b / bands);
-    y1 = lerp(-0.24, 1.16, (b + 1) / bands);
-    col = (b & 1) ? C_TURF_A : C_TURF_B;
-    projectWorld(-2.4, y0, 0, _p0);
-    projectWorld( 2.4, y0, 0, _p1);
-    projectWorld( 2.4, y1, 0, _p2);
-    projectWorld(-2.4, y1, 0, _p3);
-    fillQuad(_p0.x, _p0.y, _p1.x, _p1.y, _p2.x, _p2.y, _p3.x, _p3.y, col);
-  }
+var _aimScr = { px: 0, py: 0, r: 8, col: C_CYAN };
 
-  projectWorld(0, 0.09, 0, _p0);
-  fillEllipse(_p0.x, _p0.groundY, Math.round(28 * _p0.scale), Math.max(2, Math.round(5 * _p0.scale)), C_TURF_WORN);
-
-  projectWorld(-0.95, 0.0, 0.0, _p0);
-  projectWorld(-0.82, -0.15, 0.0, _p1);
-  projectWorld( 1.08, -0.15, 0.0, _p2);
-  projectWorld( 0.95, 0.0, 0.0, _p3);
-  gDrawLine(_p0.x, _p0.groundY, _p1.x, _p1.groundY, C_SHADOW_SOFT);
-  gDrawLine(_p1.x, _p1.groundY, _p2.x, _p2.groundY, C_SHADOW_SOFT);
-  gDrawLine(_p3.x, _p3.groundY, _p2.x, _p2.groundY, C_SHADOW_SOFT);
-
-  projectWorld(-2.3, 0.0, 0, _p0);
-  projectWorld( 2.3, 0.0, 0, _p1);
-  gDrawLine(_p0.x, _p0.groundY, _p1.x, _p1.groundY, C_TURF_LINE);
-
-  projectWorld(-1.25, 0.0, 0, _p0);
-  projectWorld(-1.25, 0.34, 0, _p1);
-  projectWorld( 1.25, 0.34, 0, _p2);
-  projectWorld( 1.25, 0.0, 0, _p3);
-  gDrawLine(_p0.x, _p0.groundY, _p1.x, _p1.groundY, C_TURF_LINE);
-  gDrawLine(_p1.x, _p1.groundY, _p2.x, _p2.groundY, C_TURF_LINE);
-  gDrawLine(_p2.x, _p2.groundY, _p3.x, _p3.groundY, C_TURF_LINE);
-
-  projectWorld(-1.85, 0.0, 0, _p0);
-  projectWorld(-1.85, 0.92, 0, _p1);
-  projectWorld( 1.85, 0.92, 0, _p2);
-  projectWorld( 1.85, 0.0, 0, _p3);
-  gDrawLine(_p0.x, _p0.groundY, _p1.x, _p1.groundY, C_TURF_LINE);
-  gDrawLine(_p1.x, _p1.groundY, _p2.x, _p2.groundY, C_TURF_LINE);
-  gDrawLine(_p2.x, _p2.groundY, _p3.x, _p3.groundY, C_TURF_LINE);
-
-  var a, prevAx, prevAy, awx, awy;
-  for (a = 0; a <= 8; a++) {
-    var ang = lerp(-1.1, 1.1, a / 8);
-    awx = FM.sin(ang) * 0.65;
-    awy = 0.92 + FM.cos(ang) * 0.16;
-    projectWorld(awx, awy, 0, _p0);
-    if (a > 0) gDrawLine(prevAx, prevAy, _p0.x, _p0.groundY, C_TURF_LINE);
-    prevAx = _p0.x;
-    prevAy = _p0.groundY;
-  }
-
-  projectWorld(0, 1.0, 0, _p0);
-  fillEllipse(_p0.x, _p0.groundY, 4, 2, C_TURF_LINE);
-
-  var side, cwx, flagBias, fWave;
-  flagBias = (windX === 0) ? 6 : (windX > 0 ? 7 : -7);
-  fWave = FM.sin(now * (0.008 + Math.abs(windX) * 0.01)) * 2.5;
-  for (side = -1; side <= 1; side += 2) {
-    cwx = side * 1.98;
-    projectWorld(cwx, 0.0, 0.0, _p0);
-    projectWorld(cwx, 0.0, 0.25, _p1);
-    gDrawLine(_p0.x, _p0.groundY, _p1.x, _p1.y, C_WHITE);
-    fillTri(_p1.x, _p1.y, _p1.x, _p1.y + 4, _p1.x + flagBias + fWave, _p1.y + 2, C_RED);
-  }
-}
-
-function drawGoalCage(now) {
-  var ripOsc = (netRipple > 0) ? FM.sin(now * 0.045) * netRipple * 5.0 : 0;
-  var flash = (postFlash > 0 && (((now / 60) | 0) & 1));
-  var postC = flash ? C_GOLD : C_POST_HI;
-  var postRim = flash ? C_RED : C_POST_SHD;
-
-  projectWorld(-0.95, 0.0,  0.0, _p0);
-  projectWorld(-0.95, 0.0,  1.0, _p1);
-  projectWorld( 0.95, 0.0,  1.0, _p2);
-  projectWorld( 0.95, 0.0,  0.0, _p3);
-
-  projectWorld(-0.95, -0.22, 0.0, _p4);
-  projectWorld(-0.95, -0.22, 0.96, _p5);
-  projectWorld( 0.95, -0.22, 0.96, _p6);
-  projectWorld( 0.95, -0.22, 0.0, _p7);
-
-  var i, frac, bx, tx, by, ty, ripX, ripY, distF;
-  for (i = 1; i < 8; i++) {
-    frac = i / 8;
-    distF = Math.max(0, 1.0 - Math.abs((frac * 1.9 - 0.95) - netHitWx) * 1.1);
-    ripX = ripOsc * distF;
-    bx = lerp(_p4.x, _p7.x, frac) + ripX;
-    by = lerp(_p4.y, _p7.y, frac) - Math.abs(ripX) * 0.3;
-    tx = lerp(_p5.x, _p6.x, frac) + ripX;
-    ty = lerp(_p5.y, _p6.y, frac) - Math.abs(ripX) * 0.3;
-    gDrawLine(bx, by, tx, ty, C_NET_BACK);
-  }
-  for (i = 1; i < 5; i++) {
-    frac = i / 5;
-    distF = Math.max(0, 1.0 - Math.abs(frac - netHitWz) * 1.4);
-    ripY = -Math.abs(ripOsc) * distF * 0.5;
-    gDrawLine(lerp(_p4.x, _p5.x, frac), lerp(_p4.y, _p5.y, frac) + ripY,
-              lerp(_p7.x, _p6.x, frac), lerp(_p7.y, _p6.y, frac) + ripY, C_NET_BACK);
-    gDrawLine(lerp(_p0.x, _p1.x, frac), lerp(_p0.y, _p1.y, frac),
-              lerp(_p4.x, _p5.x, frac), lerp(_p4.y, _p5.y, frac), C_NET_MESH);
-    gDrawLine(lerp(_p3.x, _p2.x, frac), lerp(_p3.y, _p2.y, frac),
-              lerp(_p7.x, _p6.x, frac), lerp(_p7.y, _p6.y, frac), C_NET_MESH);
-    gDrawLine(lerp(_p1.x, _p2.x, frac), lerp(_p1.y, _p2.y, frac),
-              lerp(_p5.x, _p6.x, frac), lerp(_p5.y, _p6.y, frac), C_NET_MESH);
-  }
-
-  gDrawLine(_p4.x, _p4.y, _p7.x, _p7.y, C_NET_SHADOW);
-  gDrawLine(_p4.x, _p4.y, _p5.x, _p5.y, C_POST_SHD);
-  gDrawLine(_p5.x, _p5.y, _p6.x, _p6.y, C_POST_SHD);
-  gDrawLine(_p6.x, _p6.y, _p7.x, _p7.y, C_POST_SHD);
-  gDrawLine(_p1.x, _p1.y, _p5.x, _p5.y, C_POST_MID);
-  gDrawLine(_p2.x, _p2.y, _p6.x, _p6.y, C_POST_MID);
-
-  if (bonusTarget.active && gameState === STATE_AIM) {
-    projectWorld(bonusTarget.wx, -0.02, bonusTarget.wz, _p4);
-    var br = Math.max(5, Math.round((8 + FM.sin(now * 0.008) * 1.5) * _p4.scale));
-    drawCircleOutline(_p4.x, _p4.y, br, C_GOLD);
-    drawCircleOutline(_p4.x, _p4.y, Math.max(3, (br * 0.6) | 0), C_RED);
-    gFillCircle(_p4.x, _p4.y, Math.max(2, br >> 2), C_GOLD);
-  }
-
-  drawThickLine(_p0.x - 1, _p0.y, _p1.x - 1, _p1.y, 2, postRim);
-  drawThickLine(_p0.x + 1, _p0.y, _p1.x + 1, _p1.y, 2, postC);
-  drawThickLine(_p3.x + 1, _p3.y, _p2.x + 1, _p2.y, 2, postRim);
-  drawThickLine(_p3.x - 1, _p3.y, _p2.x - 1, _p2.y, 2, postC);
-  drawThickLine(_p1.x, _p1.y - 1, _p2.x, _p2.y - 1, 2, postRim);
-  drawThickLine(_p1.x, _p1.y + 1, _p2.x, _p2.y + 1, 2, postC);
-}
-
-function drawGoalkeeper(now) {
+function prepareGoalkeeper(now) {
   projectWorld(keeper.wx, 0.04, keeper.wz, _p0);
   var s = _p0.scale * (SCREEN_H / 240);
   var gx = _p0.x;
@@ -1490,19 +1461,23 @@ function drawGoalkeeper(now) {
   var ux = FM.cos(spAng), uy = FM.sin(spAng);
   var rx = -uy, ry = ux;
 
+  var sk = _gkSk;
+  sk.s = s; sk.gx = gx; sk.gy = gy;
+  sk.ux = ux; sk.uy = uy; sk.rx = rx; sk.ry = ry;
+
   var spineLen = 13.5 * s;
-  _sk.px = pelvisX; _sk.py = pelvisY;
-  _sk.nx = pelvisX + ux * spineLen;
-  _sk.ny = pelvisY + uy * spineLen;
-  _sk.hx = _sk.nx + ux * (5.2 * s);
-  _sk.hy = _sk.ny + uy * (5.2 * s);
+  sk.px = pelvisX; sk.py = pelvisY;
+  sk.nx = pelvisX + ux * spineLen;
+  sk.ny = pelvisY + uy * spineLen;
+  sk.hx = sk.nx + ux * (5.2 * s);
+  sk.hy = sk.ny + uy * (5.2 * s);
 
   var shHalf = 5.8 * s;
   var hpHalf = 3.6 * s;
-  _sk.shLx = _sk.nx - rx * shHalf; _sk.shLy = _sk.ny - ry * shHalf;
-  _sk.shRx = _sk.nx + rx * shHalf; _sk.shRy = _sk.ny + ry * shHalf;
-  _sk.hpLx = _sk.px - rx * hpHalf; _sk.hpLy = _sk.py - ry * hpHalf;
-  _sk.hpRx = _sk.px + rx * hpHalf; _sk.hpRy = _sk.py + ry * hpHalf;
+  sk.shLx = sk.nx - rx * shHalf; sk.shLy = sk.ny - ry * shHalf;
+  sk.shRx = sk.nx + rx * shHalf; sk.shRy = sk.ny + ry * shHalf;
+  sk.hpLx = sk.px - rx * hpHalf; sk.hpLy = sk.py - ry * hpHalf;
+  sk.hpRx = sk.px + rx * hpHalf; sk.hpRy = sk.py + ry * hpHalf;
 
   var thighLen = 7.0 * s;
   var shinLen  = 6.8 * s;
@@ -1513,15 +1488,15 @@ function drawGoalkeeper(now) {
   var thRAng = lerp(downAng - 0.36, downAng - dDir * 0.12, dive);
   var shRAng = lerp(downAng + 0.18, downAng - dDir * 0.08, dive);
 
-  _sk.knLx = _sk.hpLx + FM.cos(thLAng) * thighLen;
-  _sk.knLy = _sk.hpLy + FM.sin(thLAng) * thighLen;
-  _sk.ftLx = _sk.knLx + FM.cos(shLAng) * shinLen;
-  _sk.ftLy = _sk.knLy + FM.sin(shLAng) * shinLen;
+  sk.knLx = sk.hpLx + FM.cos(thLAng) * thighLen;
+  sk.knLy = sk.hpLy + FM.sin(thLAng) * thighLen;
+  sk.ftLx = sk.knLx + FM.cos(shLAng) * shinLen;
+  sk.ftLy = sk.knLy + FM.sin(shLAng) * shinLen;
 
-  _sk.knRx = _sk.hpRx + FM.cos(thRAng) * thighLen;
-  _sk.knRy = _sk.hpRy + FM.sin(thRAng) * thighLen;
-  _sk.ftRx = _sk.knRx + FM.cos(shRAng) * shinLen;
-  _sk.ftRy = _sk.knRy + FM.sin(shRAng) * shinLen;
+  sk.knRx = sk.hpRx + FM.cos(thRAng) * thighLen;
+  sk.knRy = sk.hpRy + FM.sin(thRAng) * thighLen;
+  sk.ftRx = sk.knRx + FM.cos(shRAng) * shinLen;
+  sk.ftRy = sk.knRy + FM.sin(shRAng) * shinLen;
 
   var uArmLen = 6.8 * s;
   var fArmLen = 6.4 * s;
@@ -1530,53 +1505,25 @@ function drawGoalkeeper(now) {
   var uArmRAng = lerp(downAng - 0.72, spAng + 0.20, dive);
   var fArmRAng = lerp(spAng - 0.35,   spAng + 0.06, dive);
 
-  _sk.elLx = _sk.shLx + FM.cos(uArmLAng) * uArmLen;
-  _sk.elLy = _sk.shLy + FM.sin(uArmLAng) * uArmLen;
-  _sk.haLx = _sk.elLx + FM.cos(fArmLAng) * fArmLen;
-  _sk.haLy = _sk.elLy + FM.sin(fArmLAng) * fArmLen;
+  sk.elLx = sk.shLx + FM.cos(uArmLAng) * uArmLen;
+  sk.elLy = sk.shLy + FM.sin(uArmLAng) * uArmLen;
+  sk.haLx = sk.elLx + FM.cos(fArmLAng) * fArmLen;
+  sk.haLy = sk.elLy + FM.sin(fArmLAng) * fArmLen;
 
-  _sk.elRx = _sk.shRx + FM.cos(uArmRAng) * uArmLen;
-  _sk.elRy = _sk.shRy + FM.sin(uArmRAng) * uArmLen;
-  _sk.haRx = _sk.elRx + FM.cos(fArmRAng) * fArmLen;
-  _sk.haRy = _sk.elRy + FM.sin(fArmRAng) * fArmLen;
+  sk.elRx = sk.shRx + FM.cos(uArmRAng) * uArmLen;
+  sk.elRy = sk.shRy + FM.sin(uArmRAng) * uArmLen;
+  sk.haRx = sk.elRx + FM.cos(fArmRAng) * fArmLen;
+  sk.haRy = sk.elRy + FM.sin(fArmRAng) * fArmLen;
 
-  var shCx = (_sk.hx + _sk.ftLx + _sk.ftRx) / 3;
-  var shW = Math.max(8, Math.round(lerp(9 * s, 21 * s, dive)));
-  fillEllipse(shCx, gy + 1, shW, Math.max(2, Math.round(3.2 * s)), C_SHADOW);
+  sk.shCx = (sk.hx + sk.ftLx + sk.ftRx) / 3;
+  sk.shW = Math.max(8, Math.round(lerp(9 * s, 21 * s, dive)));
+  sk.headR = Math.max(3, Math.round(4.6 * s));
 
-  drawLimb(_sk.hpLx, _sk.hpLy, _sk.knLx, _sk.knLy, 2.3 * s, 1.9 * s, C_GK_SHORT);
-  drawLimb(_sk.knLx, _sk.knLy, _sk.ftLx, _sk.ftLy, 1.7 * s, 1.3 * s, C_WHITE);
-  gFillCircle(_sk.knLx, _sk.knLy, Math.max(1, Math.round(1.8 * s)), C_GK_SKIN_DK);
-  gFillCircle(_sk.ftLx, _sk.ftLy, Math.max(2, Math.round(2.0 * s)), C_CLEAT);
-
-  drawLimb(_sk.hpRx, _sk.hpLy, _sk.knRx, _sk.knRy, 2.3 * s, 1.9 * s, C_GK_SHORT);
-  drawLimb(_sk.knRx, _sk.knRy, _sk.ftRx, _sk.ftRy, 1.7 * s, 1.3 * s, C_WHITE);
-  gFillCircle(_sk.knRx, _sk.knRy, Math.max(1, Math.round(1.8 * s)), C_GK_SKIN_DK);
-  gFillCircle(_sk.ftRx, _sk.ftRy, Math.max(2, Math.round(2.0 * s)), C_CLEAT);
-
-  fillQuad(_sk.shLx, _sk.shLy, _sk.shRx, _sk.shRy, _sk.hpRx, _sk.hpRy, _sk.hpLx, _sk.hpLy, C_GK_SHIRT);
-  gDrawLine(_sk.shRx, _sk.shRy, _sk.hpRx, _sk.hpRy, C_GK_SHIRT_DK);
-  gDrawLine(_sk.nx, _sk.ny, _sk.px, _sk.py, C_GK_SHIRT_DK);
-
-  drawLimb(_sk.nx, _sk.ny, _sk.hx, _sk.hy, 1.8 * s, 1.8 * s, C_GK_SKIN_DK);
-  var headR = Math.max(3, Math.round(4.6 * s));
-  gFillCircle(_sk.hx, _sk.hy, headR, C_GK_SKIN);
-  gFillCircle(_sk.hx + ux * (headR * 0.42), _sk.hy + uy * (headR * 0.42), Math.max(2, headR - 1), C_GK_HAIR);
-  gDrawPixel(_sk.hx - rx * 1.6, _sk.hy - ry * 1.6, C_BLACK);
-  gDrawPixel(_sk.hx + rx * 1.6, _sk.hy + ry * 1.6, C_BLACK);
-
-  drawLimb(_sk.shLx, _sk.shLy, _sk.elLx, _sk.elLy, 2.0 * s, 1.6 * s, C_GK_SHIRT);
-  drawLimb(_sk.elLx, _sk.elLy, _sk.haLx, _sk.haLy, 1.5 * s, 1.3 * s, C_GK_SKIN);
-  gFillCircle(_sk.haLx, _sk.haLy, Math.max(2, Math.round(3.1 * s)), C_GK_GLOVE_DK);
-  gFillCircle(_sk.haLx, _sk.haLy, Math.max(2, Math.round(2.4 * s)), C_GK_GLOVE);
-
-  drawLimb(_sk.shRx, _sk.shRy, _sk.elRx, _sk.elRy, 2.0 * s, 1.6 * s, C_GK_SHIRT);
-  drawLimb(_sk.elRx, _sk.elRy, _sk.haRx, _sk.haRy, 1.5 * s, 1.3 * s, C_GK_SKIN);
-  gFillCircle(_sk.haRx, _sk.haRy, Math.max(2, Math.round(3.1 * s)), C_GK_GLOVE_DK);
-  gFillCircle(_sk.haRx, _sk.haRy, Math.max(2, Math.round(2.4 * s)), C_GK_GLOVE);
+  sk.minY = Math.min(sk.hy - sk.headR - 2, Math.min(sk.haLy, sk.haRy) - 5 * s) - 2;
+  sk.maxY = Math.max(gy + 5 * s, Math.max(sk.ftLy, sk.ftRy) + 4 * s) + 2;
 }
 
-function drawStrikerPlayer() {
+function prepareStriker() {
   projectWorld(striker.wx, striker.wy, 0.0, _p0);
   var s = _p0.scale * (SCREEN_H / 240);
   var gx = _p0.x;
@@ -1633,135 +1580,476 @@ function drawStrikerPlayer() {
   var ux = FM.cos(spAng), uy = FM.sin(spAng);
   var rx = -uy, ry = ux;
 
+  var sk = _stSk;
+  sk.s = s; sk.gx = gx; sk.gy = gy;
+  sk.ux = ux; sk.uy = uy; sk.rx = rx; sk.ry = ry;
+
   var legHeight = 13.5 * s;
-  _sk.px = gx;
-  _sk.py = gy - legHeight - pelvLift;
+  sk.px = gx;
+  sk.py = gy - legHeight - pelvLift;
 
   var spineLen = 14.5 * s;
-  _sk.nx = _sk.px + ux * spineLen;
-  _sk.ny = _sk.py + uy * spineLen;
-  _sk.hx = _sk.nx + ux * (5.4 * s);
-  _sk.hy = _sk.ny + uy * (5.4 * s);
+  sk.nx = sk.px + ux * spineLen;
+  sk.ny = sk.py + uy * spineLen;
+  sk.hx = sk.nx + ux * (5.4 * s);
+  sk.hy = sk.ny + uy * (5.4 * s);
 
   var shHalf = 6.2 * s;
   var hpHalf = 3.8 * s;
-  _sk.shLx = _sk.nx - rx * shHalf; _sk.shLy = _sk.ny - ry * shHalf;
-  _sk.shRx = _sk.nx + rx * shHalf; _sk.shRy = _sk.ny + ry * shHalf;
-  _sk.hpLx = _sk.px - rx * hpHalf; _sk.hpLy = _sk.py - ry * hpHalf;
-  _sk.hpRx = _sk.px + rx * hpHalf; _sk.hpRy = _sk.py + ry * hpHalf;
+  sk.shLx = sk.nx - rx * shHalf; sk.shLy = sk.ny - ry * shHalf;
+  sk.shRx = sk.nx + rx * shHalf; sk.shRy = sk.ny + ry * shHalf;
+  sk.hpLx = sk.px - rx * hpHalf; sk.hpLy = sk.py - ry * hpHalf;
+  sk.hpRx = sk.px + rx * hpHalf; sk.hpRy = sk.py + ry * hpHalf;
 
   var thighLen = 7.4 * s;
   var shinLen  = 7.2 * s;
-  _sk.knLx = _sk.hpLx + FM.cos(thLAng) * thighLen;
-  _sk.knLy = _sk.hpLy + FM.sin(thLAng) * thighLen;
-  _sk.ftLx = _sk.knLx + FM.cos(shLAng) * shinLen;
-  _sk.ftLy = _sk.knLy + FM.sin(shLAng) * shinLen;
+  sk.knLx = sk.hpLx + FM.cos(thLAng) * thighLen;
+  sk.knLy = sk.hpLy + FM.sin(thLAng) * thighLen;
+  sk.ftLx = sk.knLx + FM.cos(shLAng) * shinLen;
+  sk.ftLy = sk.knLy + FM.sin(shLAng) * shinLen;
 
-  _sk.knRx = _sk.hpRx + FM.cos(thRAng) * thighLen;
-  _sk.knRy = _sk.hpRy + FM.sin(thRAng) * thighLen;
-  _sk.ftRx = _sk.knRx + FM.cos(shRAng) * shinLen;
-  _sk.ftRy = _sk.knRy + FM.sin(shRAng) * shinLen;
+  sk.knRx = sk.hpRx + FM.cos(thRAng) * thighLen;
+  sk.knRy = sk.hpRy + FM.sin(thRAng) * thighLen;
+  sk.ftRx = sk.knRx + FM.cos(shRAng) * shinLen;
+  sk.ftRy = sk.knRy + FM.sin(shRAng) * shinLen;
 
   var uArmLen = 7.0 * s;
   var fArmLen = 6.6 * s;
-  _sk.elLx = _sk.shLx + FM.cos(uArmLAng) * uArmLen;
-  _sk.elLy = _sk.shLy + FM.sin(uArmLAng) * uArmLen;
-  _sk.haLx = _sk.elLx + FM.cos(fArmLAng) * fArmLen;
-  _sk.haLy = _sk.elLy + FM.sin(fArmLAng) * fArmLen;
+  sk.elLx = sk.shLx + FM.cos(uArmLAng) * uArmLen;
+  sk.elLy = sk.shLy + FM.sin(uArmLAng) * uArmLen;
+  sk.haLx = sk.elLx + FM.cos(fArmLAng) * fArmLen;
+  sk.haLy = sk.elLy + FM.sin(fArmLAng) * fArmLen;
 
-  _sk.elRx = _sk.shRx + FM.cos(uArmRAng) * uArmLen;
-  _sk.elRy = _sk.shRy + FM.sin(uArmRAng) * uArmLen;
-  _sk.haRx = _sk.elRx + FM.cos(fArmRAng) * fArmLen;
-  _sk.haRy = _sk.elRy + FM.sin(fArmRAng) * fArmLen;
+  sk.elRx = sk.shRx + FM.cos(uArmRAng) * uArmLen;
+  sk.elRy = sk.shRy + FM.sin(uArmRAng) * uArmLen;
+  sk.haRx = sk.elRx + FM.cos(fArmRAng) * fArmLen;
+  sk.haRy = sk.elRy + FM.sin(fArmRAng) * fArmLen;
 
-  fillEllipse(gx, gy + 1, Math.max(5, Math.round(10 * s)), Math.max(2, Math.round(3.2 * s)), C_SHADOW);
+  sk.midTx = (sk.nx + sk.px) * 0.5;
+  sk.midTy = (sk.ny + sk.py) * 0.5;
+  sk.headR = Math.max(3, Math.round(4.8 * s));
 
-  drawLimb(_sk.hpLx, _sk.hpLy, _sk.knLx, _sk.knLy, 2.5 * s, 2.0 * s, C_STR_SHORT);
-  drawLimb(_sk.knLx, _sk.knLy, _sk.ftLx, _sk.ftLy, 1.8 * s, 1.4 * s, C_STR_SOCK);
-  gFillCircle(_sk.knLx, _sk.knLy, Math.max(1, Math.round(1.9 * s)), C_STR_SKIN);
-  gFillCircle(_sk.ftLx, _sk.ftLy, Math.max(2, Math.round(2.1 * s)), C_CLEAT);
-
-  drawLimb(_sk.hpRx, _sk.hpLy, _sk.knRx, _sk.knRy, 2.5 * s, 2.0 * s, C_STR_SHORT);
-  drawLimb(_sk.knRx, _sk.knRy, _sk.ftRx, _sk.ftRy, 1.8 * s, 1.4 * s, C_STR_SOCK);
-  gFillCircle(_sk.knRx, _sk.knRy, Math.max(1, Math.round(1.9 * s)), C_STR_SKIN);
-  gFillCircle(_sk.ftRx, _sk.ftRy, Math.max(2, Math.round(2.1 * s)), C_CLEAT);
-
-  drawLimb(_sk.shLx, _sk.shLy, _sk.elLx, _sk.elLy, 2.0 * s, 1.6 * s, C_STR_SHIRT);
-  drawLimb(_sk.elLx, _sk.elLy, _sk.haLx, _sk.haLy, 1.5 * s, 1.3 * s, C_STR_SKIN);
-
-  drawLimb(_sk.shRx, _sk.shRy, _sk.elRx, _sk.elRy, 2.0 * s, 1.6 * s, C_STR_SHIRT);
-  drawLimb(_sk.elRx, _sk.elRy, _sk.haRx, _sk.haRy, 1.5 * s, 1.3 * s, C_STR_SKIN);
-
-  fillQuad(_sk.shLx, _sk.shLy, _sk.shRx, _sk.shRy, _sk.hpRx, _sk.hpRy, _sk.hpLx, _sk.hpLy, C_STR_SHIRT);
-  gDrawLine(_sk.shRx, _sk.shRy, _sk.hpRx, _sk.hpRy, C_STR_SHIRT2);
-  var midTx = (_sk.nx + _sk.px) * 0.5;
-  var midTy = (_sk.ny + _sk.py) * 0.5;
-  gFillRect(midTx - 2, midTy - 3, 4, 6, C_WHITE);
-
-  drawLimb(_sk.nx, _sk.ny, _sk.hx, _sk.hy, 1.9 * s, 1.9 * s, C_STR_SKIN);
-  var headR = Math.max(3, Math.round(4.8 * s));
-  gFillCircle(_sk.hx, _sk.hy, headR, C_STR_SKIN);
-  gFillCircle(_sk.hx, _sk.hy - Math.max(1, (headR * 0.15) | 0), headR, C_STR_HAIR);
+  sk.minY = sk.hy - sk.headR - 2;
+  sk.maxY = Math.max(gy + 5 * s, Math.max(sk.ftLy, sk.ftRy) + 4 * s) + 2;
 }
 
-function drawSoccerBall() {
-  var i, tr, trR;
+function prepareSceneFrame(now) {
+  // 1. Backdrop
+  var top2D = HUD_H + Math.round(SCREEN_H * 0.25);
+  var top3D = HUD_H + Math.round(SCREEN_H * 0.34);
+  _bd.horizonY = Math.round(lerp(top2D, top3D, camTilt) + camShakeY);
+  _bd.skyH = Math.max(0, _bd.horizonY - HUD_H - 22);
+  _bd.bandH = Math.max(1, Math.ceil(_bd.skyH / 6));
+  _bd.standTop = Math.max(HUD_H, _bd.horizonY - 24);
+  _bd.adY = Math.max(HUD_H, _bd.horizonY - 6);
+  _bd.adScroll = ((now * 0.03) | 0) % 48;
+  _bd.jumpAmp = (crowdCheerTimer > 0) ? 2.6 : 0.6;
+  _bd.flTop = HUD_H + 5;
+  _bd.flX0 = Math.round(SCREEN_W * 0.14) + ((camPanX * 0.2) | 0);
+  _bd.flX1 = Math.round(SCREEN_W * 0.86) + ((camPanX * 0.2) | 0);
+
+  // 2. Pitch stripes & markings
+  var b, y0, y1;
+  for (b = 0; b < TURF_BANDS; b++) {
+    y0 = lerp(-0.24, 1.16, b / TURF_BANDS);
+    y1 = lerp(-0.24, 1.16, (b + 1) / TURF_BANDS);
+    projectWorld(0, y0, 0, _p0);
+    projectWorld(0, y1, 0, _p1);
+    _turf[b].y0 = _p0.groundY;
+    _turf[b].y1 = _p1.groundY;
+    _turf[b].col = (b & 1) ? C_TURF_A : C_TURF_B;
+  }
+
+  projectWorld(0, 0.09, 0, _p0);
+  _pitchPts.wornX = _p0.x;
+  _pitchPts.wornY = _p0.groundY;
+  _pitchPts.wornRx = Math.round(28 * _p0.scale);
+  _pitchPts.wornRy = Math.max(2, Math.round(5 * _p0.scale));
+
+  projectWorld(-0.95, 0.0, 0.0, _p0);
+  projectWorld(-0.82, -0.15, 0.0, _p1);
+  projectWorld( 1.08, -0.15, 0.0, _p2);
+  projectWorld( 0.95, 0.0, 0.0, _p3);
+  _pitchPts.sh0x = _p0.x; _pitchPts.sh0y = _p0.groundY;
+  _pitchPts.sh1x = _p1.x; _pitchPts.sh1y = _p1.groundY;
+  _pitchPts.sh2x = _p2.x; _pitchPts.sh2y = _p2.groundY;
+  _pitchPts.sh3x = _p3.x; _pitchPts.sh3y = _p3.groundY;
+
+  projectWorld(-2.3, 0.0, 0, _p0);
+  projectWorld( 2.3, 0.0, 0, _p1);
+  _pitchPts.gl0x = _p0.x; _pitchPts.gl0y = _p0.groundY;
+  _pitchPts.gl1x = _p1.x; _pitchPts.gl1y = _p1.groundY;
+
+  projectWorld(-1.25, 0.0, 0, _p0);
+  projectWorld(-1.25, 0.34, 0, _p1);
+  projectWorld( 1.25, 0.34, 0, _p2);
+  projectWorld( 1.25, 0.0, 0, _p3);
+  _pitchPts.b6[0] = _p0.x; _pitchPts.b6[1] = _p0.groundY;
+  _pitchPts.b6[2] = _p1.x; _pitchPts.b6[3] = _p1.groundY;
+  _pitchPts.b6[4] = _p2.x; _pitchPts.b6[5] = _p2.groundY;
+  _pitchPts.b6[6] = _p3.x; _pitchPts.b6[7] = _p3.groundY;
+
+  projectWorld(-1.85, 0.0, 0, _p0);
+  projectWorld(-1.85, 0.92, 0, _p1);
+  projectWorld( 1.85, 0.92, 0, _p2);
+  projectWorld( 1.85, 0.0, 0, _p3);
+  _pitchPts.b18[0] = _p0.x; _pitchPts.b18[1] = _p0.groundY;
+  _pitchPts.b18[2] = _p1.x; _pitchPts.b18[3] = _p1.groundY;
+  _pitchPts.b18[4] = _p2.x; _pitchPts.b18[5] = _p2.groundY;
+  _pitchPts.b18[6] = _p3.x; _pitchPts.b18[7] = _p3.groundY;
+
+  var a, ang;
+  for (a = 0; a <= 8; a++) {
+    ang = lerp(-1.1, 1.1, a / 8);
+    projectWorld(FM.sin(ang) * 0.65, 0.92 + FM.cos(ang) * 0.16, 0, _p0);
+    _pitchPts.arcX[a] = _p0.x;
+    _pitchPts.arcY[a] = _p0.groundY;
+  }
+
+  projectWorld(0, 1.0, 0, _p0);
+  _pitchPts.psX = _p0.x;
+  _pitchPts.psY = _p0.groundY;
+
+  _pitchPts.flagBias = (windX === 0) ? 6 : (windX > 0 ? 7 : -7);
+  _pitchPts.fWave = FM.sin(now * (0.008 + Math.abs(windX) * 0.01)) * 2.5;
+  projectWorld(-1.98, 0.0, 0.0, _p0);
+  projectWorld(-1.98, 0.0, 0.25, _p1);
+  _pitchPts.cf0x = _p0.x; _pitchPts.cf0y = _p0.groundY; _pitchPts.cf0ty = _p1.y;
+  projectWorld(1.98, 0.0, 0.0, _p0);
+  projectWorld(1.98, 0.0, 0.25, _p1);
+  _pitchPts.cf1x = _p0.x; _pitchPts.cf1y = _p0.groundY; _pitchPts.cf1ty = _p1.y;
+
+  // 3. Goal Cage
+  _goalScr.ripOsc = (netRipple > 0) ? FM.sin(now * 0.045) * netRipple * 5.0 : 0;
+  var flash = (postFlash > 0 && (((now / 60) | 0) & 1));
+  _goalScr.postC = flash ? C_GOLD : C_POST_HI;
+  _goalScr.postRim = flash ? C_RED : C_POST_SHD;
+
+  projectWorld(-0.95, 0.0,  0.0, _gp[0]);
+  projectWorld(-0.95, 0.0,  1.0, _gp[1]);
+  projectWorld( 0.95, 0.0,  1.0, _gp[2]);
+  projectWorld( 0.95, 0.0,  0.0, _gp[3]);
+  projectWorld(-0.95, -0.22, 0.0, _gp[4]);
+  projectWorld(-0.95, -0.22, 0.96, _gp[5]);
+  projectWorld( 0.95, -0.22, 0.96, _gp[6]);
+  projectWorld( 0.95, -0.22, 0.0, _gp[7]);
+
+  _goalScr.minY = Math.min(_gp[1].y, _gp[5].y) - 6;
+  _goalScr.maxY = Math.max(_gp[0].y, _gp[4].y) + 6;
+
+  if (bonusTarget.active && gameState === STATE_AIM) {
+    projectWorld(bonusTarget.wx, -0.02, bonusTarget.wz, _p0);
+    _goalScr.bx = _p0.x;
+    _goalScr.by = _p0.y;
+    _goalScr.br = Math.max(5, Math.round((8 + FM.sin(now * 0.008) * 1.5) * _p0.scale));
+  }
+
+  // 4. Keeper, Striker, Ball, Trail, Aim
+  prepareGoalkeeper(now);
+  prepareStriker();
+
+  var i, tr;
   if (gameState === STATE_FLIGHT) {
-    for (i = MAX_TRAIL - 1; i >= 0; i--) {
+    for (i = 0; i < MAX_TRAIL; i++) {
       tr = trailPool[i];
       if (!tr.active) continue;
       projectWorld(tr.wx, tr.wy, tr.wz, _p0);
-      trR = Math.max(1, Math.round((8 - i) * _p0.scale));
-      gFillCircle(_p0.x, _p0.y, trR, ball.fire ? C_FIRE : C_RING_BG);
+      tr.px = _p0.x;
+      tr.py = _p0.y;
+      tr.pr = Math.max(1, Math.round((8 - i) * _p0.scale));
     }
   }
 
   projectWorld(ball.wx, ball.wy, ball.wz, _p0);
-  var s = _p0.scale;
-  var r = Math.max(3, Math.round(9.5 * s));
-
+  var bs = _p0.scale;
+  var br = Math.max(3, Math.round(9.5 * bs));
   var shS = clamp(1.0 - ball.wz * 0.45, 0.32, 1.0);
-  fillEllipse(_p0.x + 2, _p0.groundY + 1, Math.max(2, r * 1.05 * shS), Math.max(2, r * 0.45 * shS), C_SHADOW);
+  _ballScr.px = _p0.x;
+  _ballScr.py = _p0.y;
+  _ballScr.pgy = _p0.groundY;
+  _ballScr.pr = br;
+  _ballScr.shRx = Math.max(2, br * 1.05 * shS);
+  _ballScr.shRy = Math.max(2, br * 0.45 * shS);
+  _ballScr.spX = _p0.x + FM.cos(ball.spin) * (br * 0.34);
+  _ballScr.spY = _p0.y + FM.sin(ball.spin) * (br * 0.34);
+  _ballScr.sp2X = _p0.x + FM.cos(ball.spin + 2.1) * (br * 0.56);
+  _ballScr.sp2Y = _p0.y + FM.sin(ball.spin + 2.1) * (br * 0.56);
+  _ballScr.sp3X = _p0.x + FM.cos(ball.spin - 2.1) * (br * 0.56);
+  _ballScr.sp3Y = _p0.y + FM.sin(ball.spin - 2.1) * (br * 0.56);
+  _ballScr.minY = _ballScr.py - br - 4;
+  _ballScr.maxY = Math.max(_ballScr.pgy + _ballScr.shRy, _ballScr.py + br) + 4;
 
-  if (ball.fire && gameState === STATE_FLIGHT) {
-    gFillCircle(_p0.x, _p0.y, r + 3, C_FIRE);
-  }
-
-  gFillCircle(_p0.x, _p0.y, r, C_BALL_SHD);
-  gFillCircle(_p0.x - r * 0.10, _p0.y - r * 0.10, Math.max(2, r * 0.86), C_BALL_MID);
-  gFillCircle(_p0.x - r * 0.22, _p0.y - r * 0.22, Math.max(1, r * 0.60), C_BALL_W);
-
-  var spX = _p0.x + FM.cos(ball.spin) * (r * 0.34);
-  var spY = _p0.y + FM.sin(ball.spin) * (r * 0.34);
-  gFillCircle(spX, spY, Math.max(1, (r * 0.28) | 0), C_BALL_PENTA);
-  if (r >= 5) {
-    var sp2X = _p0.x + FM.cos(ball.spin + 2.1) * (r * 0.56);
-    var sp2Y = _p0.y + FM.sin(ball.spin + 2.1) * (r * 0.56);
-    var sp3X = _p0.x + FM.cos(ball.spin - 2.1) * (r * 0.56);
-    var sp3Y = _p0.y + FM.sin(ball.spin - 2.1) * (r * 0.56);
-    gDrawLine(spX, spY, sp2X, sp2Y, C_BALL_PENTA);
-    gDrawLine(spX, spY, sp3X, sp3Y, C_BALL_PENTA);
-    gFillCircle(sp2X, sp2Y, Math.max(1, (r * 0.18) | 0), C_BALL_PENTA);
-    gFillCircle(sp3X, sp3Y, Math.max(1, (r * 0.18) | 0), C_BALL_PENTA);
+  if (gameState === STATE_AIM || gameState === STATE_RUNUP) {
+    projectWorld(aim.wx, 0.0, aim.wz, _p0);
+    _aimScr.px = _p0.x;
+    _aimScr.py = _p0.y;
+    _aimScr.col = (gameState === STATE_RUNUP || powerGauge.charging) ? C_GOLD : C_CYAN;
   }
 }
 
-function drawAimReticle() {
+function drawStadiumBackdropSlice(now) {
+  if (curSliceY >= _bd.horizonY) return;
+
+  var b, by;
+  for (b = 0; b < 6; b++) {
+    by = HUD_H + b * _bd.bandH;
+    if (by >= _bd.horizonY - 22) break;
+    gFillRect(0, by, SCREEN_W, Math.min(_bd.bandH + 1, _bd.horizonY - 22 - by), SKY_BANDS[b]);
+  }
+
+  var flX = [_bd.flX0, _bd.flX1];
+  var flTop = _bd.flTop;
+  var i, lx;
+  for (i = 0; i < 2; i++) {
+    lx = flX[i];
+    fillTri(lx, flTop + 4, lx - 34, _bd.horizonY - 20, lx + 34, _bd.horizonY - 20, C_FLOOD_BEAM);
+    gFillRect(lx - 1, flTop + 6, 3, Math.max(6, _bd.horizonY - 24 - flTop), C_FLOOD_POLE);
+    gFillRect(lx - 10, flTop, 20, 7, C_FLOOD_POLE);
+    gFillRect(lx - 8, flTop + 1, 16, 5, C_FLOOD_GLOW);
+  }
+
+  var standTop = _bd.standTop;
+  if (standTop + 26 >= curSliceY && standTop < curSliceY + curSliceH) {
+    gFillRect(0, standTop, SCREEN_W, 4, C_STAND_ROOF);
+    gFillRect(0, standTop + 4, SCREEN_W, 9, C_STAND_UPPER);
+    gFillRect(0, standTop + 13, SCREEN_W, 6, C_STAND_LOWER);
+
+    var cx, colIdx, jy;
+    for (cx = 4; cx < SCREEN_W - 4; cx += 7) {
+      colIdx = ((cx / 7) | 0);
+      jy = Math.round(FM.sin(now * 0.015 + colIdx * 1.7) * _bd.jumpAmp);
+      gFillRect(cx, standTop + 6 + jy, 4, 4, C_CROWD_COLS[colIdx % 5]);
+      gFillRect(cx + 2, standTop + 13 - jy, 4, 4, C_CROWD_COLS[(colIdx + 2) % 5]);
+    }
+  }
+
+  var adY = _bd.adY;
+  if (adY + 6 >= curSliceY && adY < curSliceY + curSliceH) {
+    var adCols = (crowdCheerTimer > 0) ? [C_GREEN, C_GOLD, C_GREEN] : [C_AD_BLUE, C_AD_RED, C_AD_GOLD];
+    var ax;
+    for (ax = -_bd.adScroll; ax < SCREEN_W; ax += 48) {
+      gFillRect(Math.max(0, ax), adY, Math.min(48, SCREEN_W - ax), 6, adCols[((ax + _bd.adScroll) / 48 | 0) % 3]);
+      gDrawFastHLine(Math.max(0, ax), adY, Math.min(48, SCREEN_W - ax), C_WHITE);
+    }
+  }
+}
+
+function drawPitchAndMarkingsSlice() {
+  var b, tb, sliceBot = curSliceY + curSliceH;
+  for (b = 0; b < TURF_BANDS; b++) {
+    tb = _turf[b];
+    if (tb.y1 < curSliceY || tb.y0 >= sliceBot) continue;
+    gFillRect(0, Math.floor(tb.y0), SCREEN_W, Math.ceil(tb.y1) - Math.floor(tb.y0) + 1, tb.col);
+  }
+
+  var pp = _pitchPts;
+  fillEllipseFast(pp.wornX, pp.wornY, pp.wornRx, pp.wornRy, C_TURF_WORN);
+
+  gDrawLine(pp.sh0x, pp.sh0y, pp.sh1x, pp.sh1y, C_SHADOW_SOFT);
+  gDrawLine(pp.sh1x, pp.sh1y, pp.sh2x, pp.sh2y, C_SHADOW_SOFT);
+  gDrawLine(pp.sh3x, pp.sh3y, pp.sh2x, pp.sh2y, C_SHADOW_SOFT);
+
+  gDrawLine(pp.gl0x, pp.gl0y, pp.gl1x, pp.gl1y, C_TURF_LINE);
+
+  gDrawLine(pp.b6[0], pp.b6[1], pp.b6[2], pp.b6[3], C_TURF_LINE);
+  gDrawLine(pp.b6[2], pp.b6[3], pp.b6[4], pp.b6[5], C_TURF_LINE);
+  gDrawLine(pp.b6[4], pp.b6[5], pp.b6[6], pp.b6[7], C_TURF_LINE);
+
+  gDrawLine(pp.b18[0], pp.b18[1], pp.b18[2], pp.b18[3], C_TURF_LINE);
+  gDrawLine(pp.b18[2], pp.b18[3], pp.b18[4], pp.b18[5], C_TURF_LINE);
+  gDrawLine(pp.b18[4], pp.b18[5], pp.b18[6], pp.b18[7], C_TURF_LINE);
+
+  var a;
+  for (a = 1; a <= 8; a++) {
+    gDrawLine(pp.arcX[a - 1], pp.arcY[a - 1], pp.arcX[a], pp.arcY[a], C_TURF_LINE);
+  }
+
+  fillEllipseFast(pp.psX, pp.psY, 4, 2, C_TURF_LINE);
+
+  gDrawLine(pp.cf0x, pp.cf0y, pp.cf0x, pp.cf0ty, C_WHITE);
+  fillTri(pp.cf0x, pp.cf0ty, pp.cf0x, pp.cf0ty + 4, pp.cf0x + pp.flagBias + pp.fWave, pp.cf0ty + 2, C_RED);
+
+  gDrawLine(pp.cf1x, pp.cf1y, pp.cf1x, pp.cf1ty, C_WHITE);
+  fillTri(pp.cf1x, pp.cf1ty, pp.cf1x, pp.cf1ty + 4, pp.cf1x + pp.flagBias + pp.fWave, pp.cf1ty + 2, C_RED);
+}
+
+function drawGoalCageSlice() {
+  if (_goalScr.maxY < curSliceY || _goalScr.minY >= curSliceY + curSliceH) return;
+
+  var p0 = _gp[0], p1 = _gp[1], p2 = _gp[2], p3 = _gp[3];
+  var p4 = _gp[4], p5 = _gp[5], p6 = _gp[6], p7 = _gp[7];
+  var ripOsc = _goalScr.ripOsc;
+  var postC = _goalScr.postC;
+  var postRim = _goalScr.postRim;
+
+  var i, frac, bx, tx, by, ty, ripX, ripY, distF;
+  for (i = 1; i < 8; i++) {
+    frac = i / 8;
+    distF = Math.max(0, 1.0 - Math.abs((frac * 1.9 - 0.95) - netHitWx) * 1.1);
+    ripX = ripOsc * distF;
+    bx = lerp(p4.x, p7.x, frac) + ripX;
+    by = lerp(p4.y, p7.y, frac) - Math.abs(ripX) * 0.3;
+    tx = lerp(p5.x, p6.x, frac) + ripX;
+    ty = lerp(p5.y, p6.y, frac) - Math.abs(ripX) * 0.3;
+    gDrawLine(bx, by, tx, ty, C_NET_BACK);
+  }
+  for (i = 1; i < 5; i++) {
+    frac = i / 5;
+    distF = Math.max(0, 1.0 - Math.abs(frac - netHitWz) * 1.4);
+    ripY = -Math.abs(ripOsc) * distF * 0.5;
+    gDrawLine(lerp(p4.x, p5.x, frac), lerp(p4.y, p5.y, frac) + ripY,
+              lerp(p7.x, p6.x, frac), lerp(p7.y, p6.y, frac) + ripY, C_NET_BACK);
+    gDrawLine(lerp(p0.x, p1.x, frac), lerp(p0.y, p1.y, frac),
+              lerp(p4.x, p5.x, frac), lerp(p4.y, p5.y, frac), C_NET_MESH);
+    gDrawLine(lerp(p3.x, p2.x, frac), lerp(p3.y, p2.y, frac),
+              lerp(p7.x, p6.x, frac), lerp(p7.y, p6.y, frac), C_NET_MESH);
+    gDrawLine(lerp(p1.x, p2.x, frac), lerp(p1.y, p2.y, frac),
+              lerp(p5.x, p6.x, frac), lerp(p5.y, p6.y, frac), C_NET_MESH);
+  }
+
+  gDrawLine(p4.x, p4.y, p7.x, p7.y, C_NET_SHADOW);
+  gDrawLine(p4.x, p4.y, p5.x, p5.y, C_POST_SHD);
+  gDrawLine(p5.x, p5.y, p6.x, p6.y, C_POST_SHD);
+  gDrawLine(p6.x, p6.y, p7.x, p7.y, C_POST_SHD);
+  gDrawLine(p1.x, p1.y, p5.x, p5.y, C_POST_MID);
+  gDrawLine(p2.x, p2.y, p6.x, p6.y, C_POST_MID);
+
+  if (bonusTarget.active && gameState === STATE_AIM) {
+    var br = _goalScr.br;
+    drawCircleOutline(_goalScr.bx, _goalScr.by, br, C_GOLD);
+    drawCircleOutline(_goalScr.bx, _goalScr.by, Math.max(3, (br * 0.6) | 0), C_RED);
+    gFillCircle(_goalScr.bx, _goalScr.by, Math.max(2, br >> 2), C_GOLD);
+  }
+
+  drawThickLine(p0.x - 1, p0.y, p1.x - 1, p1.y, 2, postRim);
+  drawThickLine(p0.x + 1, p0.y, p1.x + 1, p1.y, 2, postC);
+  drawThickLine(p3.x + 1, p3.y, p2.x + 1, p2.y, 2, postRim);
+  drawThickLine(p3.x - 1, p3.y, p2.x - 1, p2.y, 2, postC);
+  drawThickLine(p1.x, p1.y - 1, p2.x, p2.y - 1, 2, postRim);
+  drawThickLine(p1.x, p1.y + 1, p2.x, p2.y + 1, 2, postC);
+}
+
+function drawGoalkeeperSlice() {
+  var sk = _gkSk;
+  if (sk.maxY < curSliceY || sk.minY >= curSliceY + curSliceH) return;
+  var s = sk.s;
+
+  fillEllipseFast(sk.shCx, sk.gy + 1, sk.shW, Math.max(2, Math.round(3.2 * s)), C_SHADOW);
+
+  drawLimb(sk.hpLx, sk.hpLy, sk.knLx, sk.knLy, 2.3 * s, 1.9 * s, C_GK_SHORT);
+  drawLimb(sk.knLx, sk.knLy, sk.ftLx, sk.ftLy, 1.7 * s, 1.3 * s, C_WHITE);
+  gFillCircle(sk.knLx, sk.knLy, Math.max(1, Math.round(1.8 * s)), C_GK_SKIN_DK);
+  gFillCircle(sk.ftLx, sk.ftLy, Math.max(2, Math.round(2.0 * s)), C_CLEAT);
+
+  drawLimb(sk.hpRx, sk.hpRy, sk.knRx, sk.knRy, 2.3 * s, 1.9 * s, C_GK_SHORT);
+  drawLimb(sk.knRx, sk.knRy, sk.ftRx, sk.ftRy, 1.7 * s, 1.3 * s, C_WHITE);
+  gFillCircle(sk.knRx, sk.knRy, Math.max(1, Math.round(1.8 * s)), C_GK_SKIN_DK);
+  gFillCircle(sk.ftRx, sk.ftRy, Math.max(2, Math.round(2.0 * s)), C_CLEAT);
+
+  fillQuad(sk.shLx, sk.shLy, sk.shRx, sk.shRy, sk.hpRx, sk.hpRy, sk.hpLx, sk.hpLy, C_GK_SHIRT);
+  gDrawLine(sk.shRx, sk.shRy, sk.hpRx, sk.hpRy, C_GK_SHIRT_DK);
+  gDrawLine(sk.nx, sk.ny, sk.px, sk.py, C_GK_SHIRT_DK);
+
+  drawLimb(sk.nx, sk.ny, sk.hx, sk.hy, 1.8 * s, 1.8 * s, C_GK_SKIN_DK);
+  gFillCircle(sk.hx, sk.hy, sk.headR, C_GK_SKIN);
+  gFillCircle(sk.hx + sk.ux * (sk.headR * 0.42), sk.hy + sk.uy * (sk.headR * 0.42), Math.max(2, sk.headR - 1), C_GK_HAIR);
+  gDrawPixel(sk.hx - sk.rx * 1.6, sk.hy - sk.ry * 1.6, C_BLACK);
+  gDrawPixel(sk.hx + sk.rx * 1.6, sk.hy + sk.ry * 1.6, C_BLACK);
+
+  drawLimb(sk.shLx, sk.shLy, sk.elLx, sk.elLy, 2.0 * s, 1.6 * s, C_GK_SHIRT);
+  drawLimb(sk.elLx, sk.elLy, sk.haLx, sk.haLy, 1.5 * s, 1.3 * s, C_GK_SKIN);
+  gFillCircle(sk.haLx, sk.haLy, Math.max(2, Math.round(3.1 * s)), C_GK_GLOVE_DK);
+  gFillCircle(sk.haLx, sk.haLy, Math.max(2, Math.round(2.4 * s)), C_GK_GLOVE);
+
+  drawLimb(sk.shRx, sk.shRy, sk.elRx, sk.elRy, 2.0 * s, 1.6 * s, C_GK_SHIRT);
+  drawLimb(sk.elRx, sk.elRy, sk.haRx, sk.haRy, 1.5 * s, 1.3 * s, C_GK_SKIN);
+  gFillCircle(sk.haRx, sk.haRy, Math.max(2, Math.round(3.1 * s)), C_GK_GLOVE_DK);
+  gFillCircle(sk.haRx, sk.haRy, Math.max(2, Math.round(2.4 * s)), C_GK_GLOVE);
+}
+
+function drawStrikerSlice() {
+  var sk = _stSk;
+  if (sk.maxY < curSliceY || sk.minY >= curSliceY + curSliceH) return;
+  var s = sk.s;
+
+  fillEllipseFast(sk.gx, sk.gy + 1, Math.max(5, Math.round(10 * s)), Math.max(2, Math.round(3.2 * s)), C_SHADOW);
+
+  drawLimb(sk.hpLx, sk.hpLy, sk.knLx, sk.knLy, 2.5 * s, 2.0 * s, C_STR_SHORT);
+  drawLimb(sk.knLx, sk.knLy, sk.ftLx, sk.ftLy, 1.8 * s, 1.4 * s, C_STR_SOCK);
+  gFillCircle(sk.knLx, sk.knLy, Math.max(1, Math.round(1.9 * s)), C_STR_SKIN);
+  gFillCircle(sk.ftLx, sk.ftLy, Math.max(2, Math.round(2.1 * s)), C_CLEAT);
+
+  drawLimb(sk.hpRx, sk.hpRy, sk.knRx, sk.knRy, 2.5 * s, 2.0 * s, C_STR_SHORT);
+  drawLimb(sk.knRx, sk.knRy, sk.ftRx, sk.ftRy, 1.8 * s, 1.4 * s, C_STR_SOCK);
+  gFillCircle(sk.knRx, sk.knRy, Math.max(1, Math.round(1.9 * s)), C_STR_SKIN);
+  gFillCircle(sk.ftRx, sk.ftRy, Math.max(2, Math.round(2.1 * s)), C_CLEAT);
+
+  drawLimb(sk.shLx, sk.shLy, sk.elLx, sk.elLy, 2.0 * s, 1.6 * s, C_STR_SHIRT);
+  drawLimb(sk.elLx, sk.elLy, sk.haLx, sk.haLy, 1.5 * s, 1.3 * s, C_STR_SKIN);
+
+  drawLimb(sk.shRx, sk.shRy, sk.elRx, sk.elRy, 2.0 * s, 1.6 * s, C_STR_SHIRT);
+  drawLimb(sk.elRx, sk.elRy, sk.haRx, sk.haRy, 1.5 * s, 1.3 * s, C_STR_SKIN);
+
+  fillQuad(sk.shLx, sk.shLy, sk.shRx, sk.shRy, sk.hpRx, sk.hpRy, sk.hpLx, sk.hpLy, C_STR_SHIRT);
+  gDrawLine(sk.shRx, sk.shRy, sk.hpRx, sk.hpRy, C_STR_SHIRT2);
+  gFillRect(sk.midTx - 2, sk.midTy - 3, 4, 6, C_WHITE);
+
+  drawLimb(sk.nx, sk.ny, sk.hx, sk.hy, 1.9 * s, 1.9 * s, C_STR_SKIN);
+  gFillCircle(sk.hx, sk.hy, sk.headR, C_STR_SKIN);
+  gFillCircle(sk.hx, sk.hy - Math.max(1, (sk.headR * 0.15) | 0), sk.headR, C_STR_HAIR);
+}
+
+function drawSoccerBallSlice() {
+  var i, tr;
+  if (gameState === STATE_FLIGHT) {
+    for (i = MAX_TRAIL - 1; i >= 0; i--) {
+      tr = trailPool[i];
+      if (!tr.active) continue;
+      gFillCircle(tr.px, tr.py, tr.pr, ball.fire ? C_FIRE : C_RING_BG);
+    }
+  }
+
+  var b = _ballScr;
+  if (b.maxY < curSliceY || b.minY >= curSliceY + curSliceH) return;
+  var r = b.pr;
+
+  fillEllipseFast(b.px + 2, b.pgy + 1, b.shRx, b.shRy, C_SHADOW);
+
+  if (ball.fire && gameState === STATE_FLIGHT) {
+    gFillCircle(b.px, b.py, r + 3, C_FIRE);
+  }
+
+  gFillCircle(b.px, b.py, r, C_BALL_SHD);
+  gFillCircle(b.px - r * 0.10, b.py - r * 0.10, Math.max(2, r * 0.86), C_BALL_MID);
+  gFillCircle(b.px - r * 0.22, b.py - r * 0.22, Math.max(1, r * 0.60), C_BALL_W);
+
+  gFillCircle(b.spX, b.spY, Math.max(1, (r * 0.28) | 0), C_BALL_PENTA);
+  if (r >= 5) {
+    gDrawLine(b.spX, b.spY, b.sp2X, b.sp2Y, C_BALL_PENTA);
+    gDrawLine(b.spX, b.spY, b.sp3X, b.sp3Y, C_BALL_PENTA);
+    gFillCircle(b.sp2X, b.sp2Y, Math.max(1, (r * 0.18) | 0), C_BALL_PENTA);
+    gFillCircle(b.sp3X, b.sp3Y, Math.max(1, (r * 0.18) | 0), C_BALL_PENTA);
+  }
+}
+
+function drawAimReticleSlice() {
   if (gameState !== STATE_AIM && gameState !== STATE_RUNUP) return;
-  projectWorld(aim.wx, 0.0, aim.wz, _p0);
-  var r = 8;
-  var col = (gameState === STATE_RUNUP || powerGauge.charging) ? C_GOLD : C_CYAN;
-  drawCircleOutline(_p0.x, _p0.y, r, col);
-  gDrawLine(_p0.x - r - 3, _p0.y, _p0.x + r + 3, _p0.y, col);
-  gDrawLine(_p0.x, _p0.y - r - 3, _p0.x, _p0.y + r + 3, col);
+  var r = _aimScr.r;
+  if (_aimScr.py + r + 3 < curSliceY || _aimScr.py - r - 3 >= curSliceY + curSliceH) return;
+  var col = _aimScr.col;
+  drawCircleOutline(_aimScr.px, _aimScr.py, r, col);
+  gDrawLine(_aimScr.px - r - 3, _aimScr.py, _aimScr.px + r + 3, _aimScr.py, col);
+  gDrawLine(_aimScr.px, _aimScr.py - r - 3, _aimScr.px, _aimScr.py + r + 3, col);
 }
 
 function drawHoldIndicator(now) {
   if (!isHolding || holdTriggered) return;
   var elapsed = now - holdStartTime;
   if (elapsed < 350) return;
+  var rad = 16;
+  if (holdY + rad < curSliceY || holdY - rad >= curSliceY + curSliceH) return;
   var progress = Math.min(1, elapsed / HOLD_DURATION);
-  var rad = 16, segs = 12, i, a0, a1;
+  var segs = 12, i, a0, a1;
   var active = Math.floor(segs * progress);
   for (i = 0; i < segs; i++) {
     a0 = -1.5708 + (i * 6.2832) / segs;
@@ -1771,28 +2059,30 @@ function drawHoldIndicator(now) {
 }
 
 function drawHUD(now) {
-  gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
-  gDrawLine(0, HUD_H - 1, SCREEN_W, HUD_H - 1, C_HUD_BDR);
+  if (curSliceY < HUD_H) {
+    gFillRect(0, 0, SCREEN_W, HUD_H, C_HUD_BG);
+    gDrawFastHLine(0, HUD_H - 1, SCREEN_W, C_HUD_BDR);
 
-  gFillRoundRect(4, 3, 18, 16, 4, C_HUD_BDR);
-  gDrawText("X", 10, 7, C_WHITE, C_HUD_BDR, 1);
+    gFillRoundRect(4, 3, 18, 16, 4, C_HUD_BDR);
+    gDrawText("X", 10, 7, C_WHITE, C_HUD_BDR, 1);
 
-  gFillRoundRect(25, 3, 24, 16, 4, C_HUD_BDR);
-  gDrawText(is3DMode ? "3D" : "2D", 31, 7, C_GOLD, C_HUD_BDR, 1);
+    gFillRoundRect(25, 3, 24, 16, 4, C_HUD_BDR);
+    gDrawText(is3DMode ? "3D" : "2D", 31, 7, C_GOLD, C_HUD_BDR, 1);
 
-  gFillRoundRect(52, 3, 16, 16, 4, showTouchDebug ? C_RED : C_HUD_BDR);
-  gDrawText("?", 57, 7, C_WHITE, showTouchDebug ? C_RED : C_HUD_BDR, 1);
+    gFillRoundRect(52, 3, 16, 16, 4, showTouchDebug ? C_RED : C_HUD_BDR);
+    gDrawText("?", 57, 7, C_WHITE, showTouchDebug ? C_RED : C_HUD_BDR, 1);
 
-  var i, mc;
-  for (i = 0; i < 5; i++) {
-    mc = (shotMarks[i] === 1) ? C_GREEN : ((shotMarks[i] === -1) ? C_RED : C_HUD_BDR);
-    gFillCircle(76 + i * 10, 10, 3, mc);
+    var i, mc;
+    for (i = 0; i < 5; i++) {
+      mc = (shotMarks[i] === 1) ? C_GREEN : ((shotMarks[i] === -1) ? C_RED : C_HUD_BDR);
+      gFillCircle(76 + i * 10, 10, 3, mc);
+    }
+
+    gDrawText("R" + roundNum, 128, 7, C_CYAN, C_HUD_BG, 1);
+
+    var scTxt = "S:" + score + " B:" + bestScore;
+    gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 5, 7, C_WHITE, C_HUD_BG, 1);
   }
-
-  gDrawText("R" + roundNum, 128, 7, C_CYAN, C_HUD_BG, 1);
-
-  var scTxt = "S:" + score + " B:" + bestScore;
-  gDrawText(scTxt, SCREEN_W - scTxt.length * 6 - 5, 7, C_WHITE, C_HUD_BG, 1);
 
   if (Math.abs(windX) >= 0.1) {
     var wStr = (windX > 0 ? "W>" : "<W") + Math.round(Math.abs(windX) * 9);
@@ -1809,7 +2099,7 @@ function drawHUD(now) {
     gDrawText(modeToastText, 32, HUD_H + 8, C_GOLD, C_HUD_BG, 1);
   }
 
-  if (gameState === STATE_AIM) {
+  if (gameState === STATE_AIM && curSliceY + curSliceH > SCREEN_H - 34) {
     var pwX = 8, pwY = SCREEN_H - 22, pwW = 64, pwH = 12;
     gFillRect(pwX, pwY, pwW, pwH, C_HUD_BG);
     gDrawRect(pwX, pwY, pwW, pwH, C_WHITE);
@@ -1827,22 +2117,21 @@ function drawHUD(now) {
 
 var lastRawTouch = { down: false, x: 0, y: 0 };
 
-function drawScene(now) {
-  beginFrame(SKY_BANDS[0]);
-  drawStadiumBackdrop(now);
-  drawPitchAndMarkings(now);
-  drawGoalCage(now);
+function renderSceneSlice(now) {
+  drawStadiumBackdropSlice(now);
+  drawPitchAndMarkingsSlice();
+  drawGoalCageSlice();
 
   if (ball.wy < 0.04) {
-    drawSoccerBall();
-    drawGoalkeeper(now);
+    drawSoccerBallSlice();
+    drawGoalkeeperSlice();
   } else {
-    drawGoalkeeper(now);
-    drawSoccerBall();
+    drawGoalkeeperSlice();
+    drawSoccerBallSlice();
   }
 
-  drawStrikerPlayer();
-  drawAimReticle();
+  drawStrikerSlice();
+  drawAimReticleSlice();
 
   var i, pt;
   for (i = 0; i < MAX_FX; i++) {
@@ -1857,36 +2146,44 @@ function drawScene(now) {
     var tw = Math.min(SCREEN_W - 20, 234);
     var tx = (SCREEN_W - tw) >> 1;
     var ty = (SCREEN_H - 96) >> 1;
-    gFillRoundRect(tx, ty, tw, 96, 10, C_HUD_BG);
-    gDrawRoundRect(tx, ty, tw, 96, 10, C_GOLD);
-    gDrawText("PENALTY STRIKE PRO", tx + ((tw - 144) >> 1), ty + 10, C_GOLD, C_HUD_BG, 2);
-    gDrawText("Tap Goal or Flick to Shoot!", tx + ((tw - 168) >> 1), ty + 34, C_WHITE, C_HUD_BG, 1);
-    gDrawText("Keys/Trackball + 5/Space to Kick", tx + ((tw - 192) >> 1), ty + 48, C_CYAN, C_HUD_BG, 1);
-    gDrawText("Press 0 / Hold for 2D or 3D Mode", tx + ((tw - 192) >> 1), ty + 62, C_GOLD, C_HUD_BG, 1);
-    gDrawText(touchModeLabel, tx + 10, ty + 80, C_NET_BACK, C_HUD_BG, 1);
+    if (ty + 96 > curSliceY && ty < curSliceY + curSliceH) {
+      gFillRoundRect(tx, ty, tw, 96, 10, C_HUD_BG);
+      gDrawRoundRect(tx, ty, tw, 96, 10, C_GOLD);
+      gDrawText("PENALTY STRIKE PRO", tx + ((tw - 144) >> 1), ty + 10, C_GOLD, C_HUD_BG, 2);
+      gDrawText("Tap Goal or Flick to Shoot!", tx + ((tw - 168) >> 1), ty + 34, C_WHITE, C_HUD_BG, 1);
+      gDrawText("Keys/Trackball + 5/Space to Kick", tx + ((tw - 192) >> 1), ty + 48, C_CYAN, C_HUD_BG, 1);
+      gDrawText("Press 0 / Hold for 2D or 3D Mode", tx + ((tw - 192) >> 1), ty + 62, C_GOLD, C_HUD_BG, 1);
+      gDrawText(touchModeLabel, tx + 10, ty + 80, C_NET_BACK, C_HUD_BG, 1);
+    }
   } else if (gameState === STATE_RESULT || gameState === STATE_ROUND_CLEAR) {
     var rw = Math.min(SCREEN_W - 18, 214);
     var rx = (SCREEN_W - rw) >> 1;
     var ry = (SCREEN_H - 36) >> 1;
-    gFillRoundRect(rx, ry, rw, 36, 8, C_HUD_BG);
-    gDrawRoundRect(rx, ry, rw, 36, 8, resultColor);
-    gDrawText(resultText, rx + Math.max(8, ((rw - resultText.length * 8) >> 1)), ry + 11, resultColor, C_HUD_BG, 2);
+    if (ry + 36 > curSliceY && ry < curSliceY + curSliceH) {
+      gFillRoundRect(rx, ry, rw, 36, 8, C_HUD_BG);
+      gDrawRoundRect(rx, ry, rw, 36, 8, resultColor);
+      gDrawText(resultText, rx + Math.max(8, ((rw - resultText.length * 8) >> 1)), ry + 11, resultColor, C_HUD_BG, 2);
+    }
   } else if (isPaused) {
     var pw = 110;
     var px = (SCREEN_W - pw) >> 1;
     var py = (SCREEN_H - 34) >> 1;
-    gFillRoundRect(px, py, pw, 34, 8, C_HUD_BG);
-    gDrawRoundRect(px, py, pw, 34, 8, C_WHITE);
-    gDrawText("PAUSED", px + 30, py + 10, C_WHITE, C_HUD_BG, 2);
+    if (py + 34 > curSliceY && py < curSliceY + curSliceH) {
+      gFillRoundRect(px, py, pw, 34, 8, C_HUD_BG);
+      gDrawRoundRect(px, py, pw, 34, 8, C_WHITE);
+      gDrawText("PAUSED", px + 30, py + 10, C_WHITE, C_HUD_BG, 2);
+    }
   } else if (gameState === STATE_GAME_OVER) {
     var gw = Math.min(SCREEN_W - 24, 214);
     var gx2 = (SCREEN_W - gw) >> 1;
     var gy2 = (SCREEN_H - 70) >> 1;
-    gFillRoundRect(gx2, gy2, gw, 70, 10, C_HUD_BG);
-    gDrawRoundRect(gx2, gy2, gw, 70, 10, C_RED);
-    gDrawText("NEEDED " + goalTarget + " GOALS! SCORE: " + score, gx2 + ((gw - 168) >> 1), gy2 + 14, C_WHITE, C_HUD_BG, 1);
-    gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 36, 96, 22, 6, C_GOLD);
-    gDrawText("PLAY AGAIN", gx2 + ((gw - 60) >> 1), gy2 + 43, C_BLACK, C_GOLD, 1);
+    if (gy2 + 70 > curSliceY && gy2 < curSliceY + curSliceH) {
+      gFillRoundRect(gx2, gy2, gw, 70, 10, C_HUD_BG);
+      gDrawRoundRect(gx2, gy2, gw, 70, 10, C_RED);
+      gDrawText("NEEDED " + goalTarget + " GOALS! SCORE: " + score, gx2 + ((gw - 168) >> 1), gy2 + 14, C_WHITE, C_HUD_BG, 1);
+      gFillRoundRect(gx2 + ((gw - 96) >> 1), gy2 + 36, 96, 22, 6, C_GOLD);
+      gDrawText("PLAY AGAIN", gx2 + ((gw - 60) >> 1), gy2 + 43, C_BLACK, C_GOLD, 1);
+    }
   }
 
   if (showTouchDebug) {
@@ -1896,8 +2193,25 @@ function drawScene(now) {
     var dbg = "D:" + (lastRawTouch.down ? 1 : 0) + " X:" + lastRawTouch.x + " Y:" + lastRawTouch.y + " " + touchDiscoveredKeys;
     gDrawText(dbg.slice(0, 48), 8, HUD_H + 17, C_CYAN, C_HUD_BG, 1);
   }
+}
 
-  endFrame();
+function drawScene(now) {
+  prepareSceneFrame(now);
+
+  if (renderMode === "sprite") {
+    for (curSliceY = 0; curSliceY < SCREEN_H; curSliceY += SLICE_H) {
+      curSliceH = Math.min(SLICE_H, SCREEN_H - curSliceY);
+      beginFrame(SKY_BANDS[0]);
+      renderSceneSlice(now);
+      endFrame(curSliceY);
+    }
+  } else {
+    curSliceY = 0;
+    curSliceH = SCREEN_H;
+    beginFrame(SKY_BANDS[0]);
+    renderSceneSlice(now);
+    endFrame(0);
+  }
 }
 
 /* ---------------------------------------------------------
@@ -2065,16 +2379,17 @@ function handleInput(now, dt) {
 
   var key = halReadKey();
   if (key) {
-    if (key === "q" || key === "Q" || key === "Escape" || key === "ESC") {
+    var low = key.toLowerCase();
+    if (low === "q" || low === "escape" || low === "esc" || key === "\x1b") {
       shouldExit = true; return;
     }
-    if (key === "0" || key === "m" || key === "M") {
+    if (key === "0" || low === "m") {
       toggle2D3D(now); return;
     }
-    if (key === "i" || key === "I") {
+    if (low === "i") {
       showTouchDebug = !showTouchDebug; return;
     }
-    if (key === "p" || key === "P") {
+    if (low === "p") {
       if (gameState === STATE_AIM || gameState === STATE_RUNUP || gameState === STATE_FLIGHT) {
         isPaused = !isPaused;
         if (!isPaused) shootLockUntil = now + 260;
@@ -2082,19 +2397,19 @@ function handleInput(now, dt) {
       return;
     }
 
-    if (key === "4" || key === "a" || key === "A" || key === "LEFT" || key === "ArrowLeft") {
+    if (key === "4" || low === "a" || low === "left" || low === "arrowleft" || low === "key_left") {
       aim.dx = -1; keyMoveTimer = 0.14;
-    } else if (key === "6" || key === "d" || key === "D" || key === "RIGHT" || key === "ArrowRight") {
+    } else if (key === "6" || low === "d" || low === "right" || low === "arrowright" || low === "key_right") {
       aim.dx = 1; keyMoveTimer = 0.14;
-    } else if (key === "2" || key === "w" || key === "W" || key === "UP" || key === "ArrowUp") {
+    } else if (key === "2" || low === "w" || low === "up" || low === "arrowup" || low === "key_up") {
       aim.dz = 1; keyMoveTimer = 0.14;
-    } else if (key === "8" || key === "s" || key === "S" || key === "DOWN" || key === "ArrowDown") {
+    } else if (key === "8" || low === "s" || low === "down" || low === "arrowdown" || low === "key_down") {
       aim.dz = -1; keyMoveTimer = 0.14;
-    } else if (key === "5" || key === "Enter" || key === "\n" || key === "\r" || key === " " || key === "*") {
+    } else if (key === "5" || low === "enter" || low === "return" || low === "space" || key === "\n" || key === "\r" || key === " " || key === "*") {
       if (gameState === STATE_TITLE || gameState === STATE_GAME_OVER) startNewGame();
       else if (isPaused) { isPaused = false; shootLockUntil = now + 260; }
       else if (gameState === STATE_AIM && now >= shootLockUntil) startRunUp(aim.wx, aim.wz, 0.82, 0);
-    } else if (key === "r" || key === "R" || key === "#") {
+    } else if (low === "r" || key === "#") {
       startNewGame();
     }
   }
@@ -2110,7 +2425,7 @@ function main() {
   setupRound(1);
 
   var prevTime = nowMs();
-  var now, dt;
+  var now, dt, frameTime;
 
   while (!shouldExit) {
     now = nowMs();
@@ -2125,10 +2440,14 @@ function main() {
     updateSimulation(dt);
     drawScene(now);
 
-    System.delay(16);
+    frameTime = nowMs() - now;
+    System.delay((frameTime >= 0 && frameTime < 16) ? (16 - frameTime) : 1);
   }
 
   releaseDoubleBuffer();
+  if (typeof System !== "undefined" && typeof System.exit === "function") {
+    System.exit();
+  }
 }
 
 main();
