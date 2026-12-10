@@ -79,7 +79,7 @@
     },
     "Snake": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/snake/app.json",
-      "meta_sha256": "1a59150b96bdda5f39da65ef4529224acf282a6321f47f124ba4945d76f255f7",
+      "meta_sha256": "1104ec970718a3eb9e0c7990fcb25a7b313eae10612d96dfdd7b46f877ef81bf",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/snake/main.js",
       "app_sha256": "ec7a222e527f1eafa87aa3fb46e4c7b73a20782e98addaeb6973f714389ce69f",
       "api": 1
