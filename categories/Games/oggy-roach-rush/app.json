@@ -1,12 +1,13 @@
 {
   "name": "Oggy: Roach Rush",
   "packageName": "com.shifat100.roachrush",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-roach-rush/app.json",
-  "api": 1,
+  "api": 2,
+  "main": "main.js",
   "author": "Shifat100",
   "type": "Game",
   "category": "Games",
   "description": "Oggy and the Cockroaches arcade defense: guard the fridge, swat Joey, Dee Dee, and Marky, dodge banana peels, and grab Mega Bug Spray.",
-  "changelog": "Initial KryonOS release"
+  "changelog": "Added sliced sprite rendering (SLICE_H=30), System.getTouch priority fix, Keyboard.getEvent & Trackball.getDelta support, native fillTriangle rasterization, and dynamic frame pacing."
 }
