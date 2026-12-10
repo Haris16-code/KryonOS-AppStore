@@ -1,11 +1,13 @@
 {
   "name": "Bubble Pop",
   "packageName": "com.shifat100.bubblepop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Shifat100",
   "type": "Game",
-  "category": "arcade",
+  "category": "Games",
   "description": "Tap matching bubble clusters of 2 or more to pop and refill the board.",
-  "api": 1,
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble-pop/app.json"
+  "api": 2,
+  "main": "main.js",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble-pop/app.json",
+  "changelog": "Added responsive layout, sliced sprite double-buffering (SLICE_H=30), exact cascade fall animation, deadlock auto-shuffle, persistent high score, keyboard/trackball cursor, and clean exit."
 }
