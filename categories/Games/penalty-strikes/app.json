@@ -1,12 +1,12 @@
 {
-  "name": "Penalty Strike",
-  "packageName": "com.shifat100.penaltystrike",
-  "version": "1.3.0",
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/penalty-strikes/app.json",
-  "api": 1,
-  "author": "Shifat100",
+  "name": "Penalty Strike Pro",
+  "packageName": "com.kryonos.penaltystrike",
+  "version": "1.1.0",
+  "metaUrl": "",
+  "api": 3,
+  "author": "KryonOS",
   "type": "Game",
   "category": "Games",
-  "description": "Realistic 2D/3D Penalty Kick Shooter with 2-bone skeletal body rigging for striker & diving goalkeeper, curve physics, wind, and post reflections.",
-  "changelog": "Initial Release"
+  "description": "2D/3D penalty shootout with articulated goalkeeper and striker rigging, swerve physics, and wind.",
+  "changelog": "Added sliced sprite rendering (SLICE_H=30), native fillTriangle/drawFastHLine rasterization, Keyboard.getEvent & Trackball.getDelta support, and dynamic frame pacing."
 }
