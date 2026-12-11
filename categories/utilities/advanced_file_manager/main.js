@@ -1,6 +1,5 @@
 // ============================================================================
 // KryonOS Pro File Manager (Responsive, Sliced Buffer, Multi-Storage & ES5.1)
-// Author: shifat100
 // ============================================================================
 
 var G = (typeof System !== "undefined" && typeof System.fillScreen === "function")
