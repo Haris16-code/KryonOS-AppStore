@@ -88,7 +88,7 @@
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/textpad/app.json",
       "meta_sha256": "c21c452e24ae1e15b54290b681ae7efeb5883f2a26510c9460abee27a92eb0e5",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/textpad/main.js",
-      "app_sha256": "240413a5cee60de71b980657e0d62e439f30164c331ed0f5027dcac8573805ea",
+      "app_sha256": "b4238c48965cfbcf191bc09cc5a7296de1098ca9bebd9c0c73fea55e70813591",
       "api": 1
     },
     "Thermal Monitoring": {
