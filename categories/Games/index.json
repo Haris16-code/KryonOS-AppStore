@@ -8,6 +8,38 @@
       "api": 1,
       "packageName": "com.kryonos.2dendlessrunner"
     },
+    "Bubble Pop": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble-pop/app.json",
+      "meta_sha256": "c85c93496b2fb636ca503f5ea26adc07ee82784266a3ec259219b1b46f82e470",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble-pop/main.js",
+      "app_sha256": "4db75463a72a7e556dc79930c863bcae27469fd8479f14dcbd351e9c48e29f66",
+      "api": 2,
+      "packageName": "com.shifat100.bubblepop"
+    },
+    "Bubble Shooter": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble_shooter/app.json",
+      "meta_sha256": "f95c6689a8bc901da886bfcd90005c67427d44ad8db0b0ce7b8e07e7ac5f106a",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble_shooter/main.js",
+      "app_sha256": "e2a964d11c032f27b8eaa92772fbd1f4ff509d025e3ff04100ae155e3af3e809",
+      "api": 2,
+      "packageName": "com.shifat100.bubbleshooter"
+    },
+    "Cheese Chase": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/cheese-chase/app.json",
+      "meta_sha256": "11bfc89595d478266a66dba854b733eca5df2aaca0546d74b1c52a73e8ba1577",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/cheese-chase/main.js",
+      "app_sha256": "68d8cce1b702b333264a04302adab25a4efafbdc2cca9883bf31707b222a57c0",
+      "api": 2,
+      "packageName": "com.shifat100.cheesechase"
+    },
+    "Crossy Road": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/crossy-road/app.json",
+      "meta_sha256": "d1b47fc709c5957db08067b5947a5f02f5ada6cfcb361c26e90a28ee85c5c8ab",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/crossy-road/main.js",
+      "app_sha256": "3fe367c3f923f29ef35280fd84da7c3cd40e811e7a185d3a57ebf26d74ee8a5e",
+      "api": 2,
+      "packageName": "com.shifat100.crossyroad"
+    },
     "Flappy Bird": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/flappy-bird/app.json",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/flappy-bird/main.js",
@@ -15,6 +47,70 @@
       "app_sha256": "04df73805a7f6241e0e7757409b4c771e07e2bb8c99f35653a5e7daa3f6a38ad",
       "api": 2,
       "packageName": "com.kryonos.flappybird"
+    },
+    "Oggy: Roach Rush": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-roach-rush/app.json",
+      "meta_sha256": "3355cc6d8780023fb16c1b5f8863a3ce646ed4370dfe407641a324445c7578cb",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-roach-rush/main.js",
+      "app_sha256": "898f1903fba3c206d867f12ce9b70a0aaa38ca4d2b5413ba67240d2ee566748c",
+      "api": 2,
+      "packageName": "com.shifat100.roachrush"
+    },
+    "Oggy: Rocket Chase": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-rocket-chase/app.json",
+      "meta_sha256": "493e64ed1f3cdfa798a8640c1fc17393a7efa41f2b35aaa1d5167b4043caf20c",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-rocket-chase/main.js",
+      "app_sha256": "93d15fa0782f326f57b79c72baa4aba79fec5fcefb73acb7e614600b72812d5d",
+      "api": 2,
+      "packageName": "com.shifat100.oggychase"
+    },
+    "OrbSnake": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/orbsnake/app.json",
+      "meta_sha256": "c1db2c65f73ac94549d66e047ca2b81a34589f8186016bd923b0bcb1a8ff1d95",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/orbsnake/main.js",
+      "app_sha256": "4494188dbeb5b3d7c3000c4daeee7e345872f569780027145364bbb822317ff9",
+      "api": 2,
+      "packageName": "com.shifat100.orbsnake"
+    },
+    "Penalty Strike": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/penalty-strikes/app.json",
+      "meta_sha256": "1c5ace8b080e3defa6121ed293b0e00a5d906f4a953c668e1ec37950d16d87dd",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/penalty-strikes/main.js",
+      "app_sha256": "2544f317bce72419d0bf1e372b406b3c0ff677c10c5b46395b492b8b0c7dd809",
+      "api": 2,
+      "packageName": "com.shifat100.penaltystrike"
+    },
+    "Sector-9 FPS": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/sector9/app.json",
+      "meta_sha256": "24ff10d7de0fa05d4dfcedc41585fa98c63adddc414e33d9fe9f536fb8682b49",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/sector9/main.js",
+      "app_sha256": "97f0831701dc1bdcb4154d12889bc3c88257f674ef762a46cd313f66198e6370",
+      "api": 2,
+      "packageName": "com.shifat100.sector9fps"
+    },
+    "Snake": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/snake/app.json",
+      "meta_sha256": "1104ec970718a3eb9e0c7990fcb25a7b313eae10612d96dfdd7b46f877ef81bf",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/snake/main.js",
+      "app_sha256": "5695f2f5d3275a2f578cf26fc4b085f7a2e6fbeb683de4d58e38075155af5947",
+      "api": 2,
+      "packageName": "com.shifat100.snake"
+    },
+    "Star Skiff: Void Rift": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/starskiff/app.json",
+      "meta_sha256": "2e15431553d074dc720839f8437ec7792ac732be19076e233da4843026e22758",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/starskiff/main.js",
+      "app_sha256": "cf4b7b9ae1ce60c9912181daa9c81e9f5b28cbc49d806d3ffb275bfe65feb41b",
+      "api": 2,
+      "packageName": "com.shifat100.starskiff"
+    },
+    "Neon Tetris": {
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/tetris/app.json",
+      "meta_sha256": "8a175951ccb2133d1988b3225496f50054f7ab2f63a640c7dffa229099a3febb",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/tetris/main.js",
+      "app_sha256": "f24a36ae3d6626d83d06006223b11ad855fc4d1bbe3b78f9ab24d660211315a6",
+      "api": 2,
+      "packageName": "com.shifat100.neontetris"
     },
     "Tictactoe": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/tictactoe/app.json",

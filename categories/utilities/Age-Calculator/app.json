@@ -1,0 +1,13 @@
+{
+  "name": "Date & Age Calc",
+  "packageName": "com.shifat100.datecalc",
+  "version": "1.1.0",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Age-Calculator/app.json",
+  "api": 2,
+  "main": "main.js",
+  "author": "shifat100",
+  "type": "Utility",
+  "category": "Tools",
+  "description": "Dual-date (From & To) age and interval calculator with years, months, days, weeks, and weekday timeline.",
+  "changelog": "Added responsive portrait/landscape/compact layouts, sliced sprite rendering, Keyboard & Trackball navigation, UTC day diff fix, and clean exit."
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Oggy: Rocket Chase",
+  "packageName": "com.shifat100.oggychase",
+  "version": "1.1.0",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-rocket-chase/app.json",
+  "api": 2,
+  "main": "main.js",
+  "author": "Shifat100",
+  "type": "Game",
+  "category": "Games",
+  "description": "Oggy chases Joey, Dee Dee, and Marky on a runaway rocket wagon! Jump hazards, collect fish for Turbo Ram, and switch live between 2D and 3D camera modes.",
+  "changelog": "Added sliced sprite rendering (SLICE_H=30), pre-projected track & entities, fillTriangle/drawFastHLine rasterization, Keyboard.getEvent & Trackball.getDelta support, and dynamic frame pacing."
+}

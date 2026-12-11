@@ -1,0 +1,13 @@
+{
+  "name": "Scientific Calc",
+  "packageName": "com.shifat100.scicalc",
+  "version": "1.1.0",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Scientific-calculator/app.json",
+  "api": 2,
+  "main": "main.js",
+  "author": "shifat100",
+  "type": "Utility",
+  "category": "Tools",
+  "description": "Responsive 2nd-function scientific calculator with DEG/RAD, history recall, Ans memory, and ES5.1 expression parser.",
+  "changelog": "Added responsive 5x6 portrait, 6x5 landscape, and 6x3 compact layouts; fixed ES5.1 Math.pow/log10/endsWith/trig parsing; added keyboard, trackball, and clean exit."
+}

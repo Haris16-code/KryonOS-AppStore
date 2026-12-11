@@ -1,0 +1,13 @@
+{
+  "name": "Star Skiff: Void Rift",
+  "packageName": "com.shifat100.starskiff",
+  "version": "1.1.0",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/starskiff/app.json",
+  "api": 2,
+  "main": "main.js",
+  "author": "shifat100",
+  "type": "Game",
+  "category": "Games",
+  "description": "Fast-paced 2D/3D sci-fi canyon shooter with warp sectors, shield orbs, and depth-sorted 3D pillars.",
+  "changelog": "Added sliced sprite rendering (SLICE_H=30), pre-projected frame geometry, fillTriangle/drawFastHLine rasterization, Keyboard.getEvent & Trackball.getDelta support, and dynamic frame pacing."
+}

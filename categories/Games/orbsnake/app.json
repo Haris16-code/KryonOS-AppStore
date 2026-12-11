@@ -1,0 +1,13 @@
+{
+  "name": "OrbSnake",
+  "packageName": "com.shifat100.orbsnake",
+  "version": "1.1.0",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/orbsnake/app.json",
+  "api": 2,
+  "main": "main.js",
+  "author": "Shifat100",
+  "type": "Game",
+  "category": "Games",
+  "description": "2D and dynamic-camera 3D OrbSnake with smooth segment interpolation, particles, persistent best score, and Touch/Trackball/Keyboard controls.",
+  "changelog": "Added sliced sprite rendering (SLICE_H=30), 2D/3D grid and shadow optimizations, Trackball.getDelta & Keyboard.getEvent support, zero-allocation segment pooling, instant startup, and tap-to-pause."
+}
