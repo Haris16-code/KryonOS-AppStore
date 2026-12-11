@@ -1,9 +1,15 @@
 // ============================================================================
 // System Info Pro for KryonOS
 // Author: shifat100 | Package: com.shifat100.systeminfo
+// Responsive for CYD (240x320) & LilyGO T-Deck Plus (320x240)
 // ============================================================================
 
-// --- কালার কনস্ট্যান্টস (Hex RGB565) ---
+// --- Dynamic Hardware Resolution Query ---
+var SW = (typeof System !== "undefined" && System.screenWidth) ? System.screenWidth() : 240;
+var SH = (typeof System !== "undefined" && System.screenHeight) ? System.screenHeight() : 320;
+var IS_LANDSCAPE = (SW > SH);
+
+// --- 16-Bit RGB565 Palette ---
 var C_BLACK    = 0x0000;
 var C_WHITE    = 0xFFFF;
 var C_GREEN    = 0x07E0;
@@ -17,12 +23,22 @@ var C_CARD     = 0x18E4;
 var C_BORDER   = 0x2945;
 var C_MUTED    = 0x7BEF;
 
-// --- স্টেট ভেরিয়েবলস ---
+// --- Dynamic Layout Anchors ---
+var HEADER_H   = 26;
+var TAB_Y      = HEADER_H + 8;
+var TAB_H      = 20;
+var FOOTER_H   = 28;
+var FOOTER_Y   = SH - FOOTER_H - 4; // Dynamically anchored to bottom
+var CARD_Y     = TAB_Y + TAB_H + 4;
+var CARD_H     = FOOTER_Y - CARD_Y - 4; // Dynamically fills available space
+
+// --- State Variables ---
 var currentTab = 0; // 0: SoC, 1: RAM, 2: DISK, 3: NET
-var tabNames = ["SoC", "RAM", "DISK", "NET"];
+var tabNames   = ["SoC", "RAM", "DISK", "NET"];
+var isRunning  = true;
 var wasTouched = false;
 
-// --- হেল্পার ফাংশন ---
+// --- Helper Functions ---
 function formatBytes(bytes) {
     if (!bytes || bytes <= 0 || isNaN(bytes)) return "0 B";
     var k = 1024;
@@ -36,44 +52,48 @@ function formatBytes(bytes) {
 function safeNotify(title, msg) {
     try {
         if (typeof System !== "undefined" && System.notify) {
-            System.notify({ title: title, message: msg, icon: "info", duration: 2000 });
+            System.notify(title, msg, "info", 1800);
         }
     } catch (e) {}
 }
 
-// --- ড্রয়িং রেন্ডারার ---
+// --- UI Renderer ---
 function renderUI() {
     System.fillScreen(C_BLACK);
 
-    // ১. হেডার বার
-    System.fillRoundRect(4, 4, 232, 26, 4, C_NAVY);
-    System.drawRoundRect(4, 4, 232, 26, 4, C_BORDER);
-    System.setTextDatum(4); // MC_DATUM
+    // 1. Header Bar
+    System.fillRoundRect(4, 4, SW - 8, HEADER_H, 4, C_NAVY);
+    System.drawRoundRect(4, 4, SW - 8, HEADER_H, 4, C_BORDER);
+    
+    if (System.setTextDatum) System.setTextDatum(4); // MC_DATUM
     System.setTextColor(C_CYAN, C_NAVY);
-    System.drawString("SYSTEM INFO PRO", 100, 16, 2);
+    System.drawString("SYSTEM INFO PRO", Math.floor((SW - 40) / 2), 16, 2);
 
-    // এক্সিট বাটন [X]
-    System.fillRoundRect(204, 6, 28, 20, 3, C_RED);
+    // Exit Button [X]
+    System.fillRoundRect(SW - 34, 6, 28, 22, 3, C_RED);
     System.setTextColor(C_WHITE, C_RED);
-    System.drawString("X", 218, 16, 2);
+    System.drawString("X", SW - 20, 17, 2);
 
-    // ২. ট্যাব বাটন (৪টি ট্যাব)
-    var tabW = 56;
+    // 2. Tab Buttons (Dynamically distributed)
+    var tabGap = 4;
+    var totalTabW = SW - 8;
+    var tabW = Math.floor((totalTabW - (tabGap * (tabNames.length - 1))) / tabNames.length);
+
     for (var i = 0; i < tabNames.length; i++) {
-        var tx = 6 + (i * 58);
+        var tx = 4 + (i * (tabW + tabGap));
         var isSel = (currentTab === i);
-        System.fillRoundRect(tx, 33, tabW, 20, 3, isSel ? C_BLUE : C_CARD);
-        System.drawRoundRect(tx, 33, tabW, 20, 3, isSel ? C_CYAN : C_BORDER);
+        System.fillRoundRect(tx, TAB_Y, tabW, TAB_H, 3, isSel ? C_BLUE : C_CARD);
+        System.drawRoundRect(tx, TAB_Y, tabW, TAB_H, 3, isSel ? C_CYAN : C_BORDER);
         System.setTextColor(isSel ? C_WHITE : C_MUTED, isSel ? C_BLUE : C_CARD);
-        System.drawString(tabNames[i], tx + Math.floor(tabW / 2), 43, 2);
+        System.drawString(tabNames[i], tx + Math.floor(tabW / 2), TAB_Y + Math.floor(TAB_H / 2), 2);
     }
 
-    // ৩. ট্যাব ভেতরের মূল কন্টেন্ট কার্ড
-    System.fillRoundRect(6, 57, 228, 220, 5, C_CARD);
-    System.drawRoundRect(6, 57, 228, 220, 5, C_BORDER);
-    System.setTextDatum(0); // TL_DATUM
+    // 3. Main Content Card
+    System.fillRoundRect(4, CARD_Y, SW - 8, CARD_H, 5, C_CARD);
+    System.drawRoundRect(4, CARD_Y, SW - 8, CARD_H, 5, C_BORDER);
+    if (System.setTextDatum) System.setTextDatum(0); // TL_DATUM
 
-    // ডাটা সংগ্রহ (ক্র্যাশ-প্রুফ সেফ কল)
+    // Safe Telemetry Query
     var info = {};
     try { if (System.getInfo) info = System.getInfo(); } catch (e) {}
 
@@ -86,29 +106,48 @@ function renderUI() {
     var maxAlloc = info.maxAllocRAM || 0;
     var flashSz  = info.flashSize || 4194304;
     var osVer    = (System.getOSVersion ? System.getOSVersion() : "2.0");
-    var apiLvl   = (System.getAPILevel ? System.getAPILevel() : 1);
+    var apiLvl   = (System.getAPILevel ? System.getAPILevel() : 2);
     var dateStr  = (System.getDate ? System.getDate() : "--/--/----");
     var timeStr  = (System.getTime ? System.getTime() : "--:--");
     var upSec    = Math.floor((System.millis ? System.millis() : 0) / 1000);
     var tempStr  = (System.hasTemperatureSensor && System.hasTemperatureSensor() && System.getTemperature) ? System.getTemperature().toFixed(1) + " C" : "N/A";
 
+    // Battery / Device Query
+    var devName = "Generic ESP32";
+    var batPct = -1;
+    var isCharging = false;
+    try {
+        if (typeof Device !== "undefined") {
+            if (Device.getName) devName = Device.getName();
+            if (Device.getBatteryPercent) batPct = Device.getBatteryPercent();
+            if (Device.isCharging) isCharging = Device.isCharging();
+        }
+    } catch (e) {}
+
+    var textY = CARD_Y + 6;
+    var lineGap = IS_LANDSCAPE ? 16 : 19;
+
     // --- TAB 0: SoC & CPU ---
     if (currentTab === 0) {
         System.setTextColor(C_CYAN, C_CARD);
-        System.drawString("Processor & SoC", 14, 65, 2);
+        System.drawString("Processor & Hardware", 12, textY, 2);
 
         System.setTextColor(C_WHITE, C_CARD);
-        System.drawString("Model:  " + chip, 14, 88, 2);
-        System.drawString("Cores:  " + cores + " Cores", 14, 108, 2);
-        System.drawString("Speed:  " + freq + " MHz", 14, 128, 2);
-        System.drawString("Temp:   " + tempStr, 14, 148, 2);
-        System.drawString("Flash:  " + formatBytes(flashSz), 14, 168, 2);
+        System.drawString("Device: " + devName, 12, textY + (lineGap * 1), 2);
+        System.drawString("Model:  " + chip + " (" + cores + " Cores @" + freq + "MHz)", 12, textY + (lineGap * 2), 2);
+        System.drawString("Temp:   " + tempStr + " | Flash: " + formatBytes(flashSz), 12, textY + (lineGap * 3), 2);
+
+        if (batPct >= 0) {
+            System.drawString("Power:  " + batPct + "% " + (isCharging ? "(Charging)" : "(Battery)"), 12, textY + (lineGap * 4), 2);
+        } else {
+            System.drawString("Power:  VCC / USB-C Powered", 12, textY + (lineGap * 4), 2);
+        }
 
         System.setTextColor(C_YELLOW, C_CARD);
-        System.drawString("Uptime: " + upSec + "s (" + (upSec / 60).toFixed(1) + " min)", 14, 196, 2);
+        System.drawString("Uptime: " + upSec + "s (" + (upSec / 60).toFixed(1) + " min)", 12, textY + (lineGap * 5), 2);
+
         System.setTextColor(C_MUTED, C_CARD);
-        System.drawString("Screen: " + System.screenWidth() + "x" + System.screenHeight() + " Pixels", 14, 218, 2);
-        System.drawString("KryonOS Core: Validated", 14, 238, 2);
+        System.drawString("Display: " + SW + "x" + SH + " (" + (IS_LANDSCAPE ? "Landscape" : "Portrait") + ")", 12, textY + (lineGap * 6), 2);
     }
 
     // --- TAB 1: RAM & Heap ---
@@ -117,71 +156,79 @@ function renderUI() {
         var ramPct = Math.min(100, Math.floor((ramUsed / ramTotal) * 100)) || 0;
 
         System.setTextColor(C_CYAN, C_CARD);
-        System.drawString("Memory (SRAM & Heap)", 14, 65, 2);
+        System.drawString("Memory (SRAM & Heap)", 12, textY, 2);
 
         System.setTextColor(C_WHITE, C_CARD);
-        System.drawString("Free RAM:  " + formatBytes(ramFree), 14, 90, 2);
-        System.drawString("Used RAM:  " + formatBytes(ramUsed), 14, 110, 2);
-        System.drawString("Total RAM: " + formatBytes(ramTotal), 14, 130, 2);
+        System.drawString("Free RAM:  " + formatBytes(ramFree), 12, textY + (lineGap * 1.1), 2);
+        System.drawString("Used RAM:  " + formatBytes(ramUsed), 12, textY + (lineGap * 2.1), 2);
+        System.drawString("Total RAM: " + formatBytes(ramTotal), 12, textY + (lineGap * 3.1), 2);
 
-        // প্রোগ্রেস বার
-        System.drawString("Usage: " + ramPct + "%", 14, 155, 2);
-        System.fillRect(14, 175, 212, 10, C_BLACK);
-        System.drawRect(14, 175, 212, 10, C_BORDER);
-        var fillW = Math.floor((210 * ramPct) / 100);
-        if (fillW > 0) System.fillRect(15, 176, fillW, 8, ramPct > 80 ? C_RED : C_GREEN);
+        // Responsive Progress Bar
+        System.drawString("Usage: " + ramPct + "%", 12, textY + (lineGap * 4.2), 2);
+        var barW = SW - 32;
+        var barY = textY + (lineGap * 5.2);
+        System.fillRect(12, barY, barW, 9, C_BLACK);
+        System.drawRect(12, barY, barW, 9, C_BORDER);
+        var fillW = Math.floor((barW * ramPct) / 100);
+        if (fillW > 0) System.fillRect(13, barY + 1, fillW, 7, ramPct > 80 ? C_RED : C_GREEN);
 
         System.setTextColor(C_YELLOW, C_CARD);
-        System.drawString("Max Alloc Block: " + formatBytes(maxAlloc), 14, 198, 2);
+        System.drawString("Max Block: " + formatBytes(maxAlloc), 12, barY + 14, 2);
         System.setTextColor(C_MUTED, C_CARD);
-        System.drawString("Min Free Ever:   " + formatBytes(minFree), 14, 222, 2);
+        System.drawString("Min Free:  " + formatBytes(minFree), 12, barY + 14 + lineGap, 2);
     }
 
-    // --- TAB 2: DISK / Storage ---
+    // --- TAB 2: Storage ---
     else if (currentTab === 2) {
         System.setTextColor(C_CYAN, C_CARD);
-        System.drawString("Storage Partitions", 14, 65, 2);
+        System.drawString("Storage Partitions", 12, textY, 2);
 
         // Flash (LittleFS)
         var lfsTot = 1, lfsUsed = 0;
         try {
-            if (FS.getTotalSpace) lfsTot = FS.getTotalSpace("/local") || 1;
-            if (FS.getUsedSpace) lfsUsed = FS.getUsedSpace("/local") || 0;
-        } catch(e) {}
+            if (typeof FS !== "undefined") {
+                if (FS.getTotalSpace) lfsTot = FS.getTotalSpace("/local") || 1;
+                if (FS.getUsedSpace) lfsUsed = FS.getUsedSpace("/local") || 0;
+            }
+        } catch (e) {}
         var lfsPct = Math.min(100, Math.floor((lfsUsed / lfsTot) * 100)) || 0;
 
         System.setTextColor(C_WHITE, C_CARD);
-        System.drawString("Internal Flash (LittleFS):", 14, 88, 2);
-        System.drawString(formatBytes(lfsUsed) + " / " + formatBytes(lfsTot) + " (" + lfsPct + "%)", 14, 108, 2);
+        System.drawString("Internal Flash (LittleFS):", 12, textY + (lineGap * 1), 2);
+        System.drawString(formatBytes(lfsUsed) + " / " + formatBytes(lfsTot) + " (" + lfsPct + "%)", 12, textY + (lineGap * 2), 2);
 
-        System.fillRect(14, 126, 212, 8, C_BLACK);
-        var lW = Math.floor((212 * lfsPct) / 100);
-        if (lW > 0) System.fillRect(14, 126, lW, 8, C_CYAN);
+        var pBarW = SW - 32;
+        var lfsBarY = textY + (lineGap * 3) - 2;
+        System.fillRect(12, lfsBarY, pBarW, 7, C_BLACK);
+        var lW = Math.floor((pBarW * lfsPct) / 100);
+        if (lW > 0) System.fillRect(12, lfsBarY, lW, 7, C_CYAN);
 
         // SD Card
         var sdTot = 0, sdUsed = 0;
         try {
-            if (FS.getTotalSpace) sdTot = FS.getTotalSpace("/sd") || 0;
-            if (FS.getUsedSpace) sdUsed = FS.getUsedSpace("/sd") || 0;
-        } catch(e) {}
+            if (typeof FS !== "undefined") {
+                if (FS.getTotalSpace) sdTot = FS.getTotalSpace("/sd") || 0;
+                if (FS.getUsedSpace) sdUsed = FS.getUsedSpace("/sd") || 0;
+            }
+        } catch (e) {}
 
-        System.drawString("SD Card Storage:", 14, 146, 2);
+        var sdTextY = lfsBarY + 12;
+        System.setTextColor(C_WHITE, C_CARD);
+        System.drawString("SD Card Storage:", 12, sdTextY, 2);
         if (sdTot > 0) {
             var sdPct = Math.min(100, Math.floor((sdUsed / sdTot) * 100)) || 0;
-            System.drawString(formatBytes(sdUsed) + " / " + formatBytes(sdTot) + " (" + sdPct + "%)", 14, 166, 2);
-            System.fillRect(14, 184, 212, 8, C_BLACK);
-            var sW = Math.floor((212 * sdPct) / 100);
-            if (sW > 0) System.fillRect(14, 184, sW, 8, C_YELLOW);
+            System.drawString(formatBytes(sdUsed) + " / " + formatBytes(sdTot) + " (" + sdPct + "%)", 12, sdTextY + lineGap, 2);
+            var sdBarY = sdTextY + (lineGap * 2) - 2;
+            System.fillRect(12, sdBarY, pBarW, 7, C_BLACK);
+            var sW = Math.floor((pBarW * sdPct) / 100);
+            if (sW > 0) System.fillRect(12, sdBarY, sW, 7, C_YELLOW);
         } else {
             System.setTextColor(C_RED, C_CARD);
-            System.drawString("Not Mounted / No SD", 14, 166, 2);
+            System.drawString("Not Mounted / No SD", 12, sdTextY + lineGap, 2);
         }
-
-        System.setTextColor(C_MUTED, C_CARD);
-        System.drawString("VFS Mount: Ready", 14, 206, 2);
     }
 
-    // --- TAB 3: NET & OS ---
+    // --- TAB 3: Connectivity & OS ---
     else if (currentTab === 3) {
         var isOnline = false, ip = "0.0.0.0", ssid = "Offline", rssi = -100;
         try {
@@ -191,65 +238,85 @@ function renderUI() {
                 ssid = Network.getSSID() || "N/A";
                 rssi = Network.getRSSI() || -100;
             }
-        } catch(e) {}
+        } catch (e) {}
 
         System.setTextColor(C_CYAN, C_CARD);
-        System.drawString("System & Connectivity", 14, 65, 2);
+        System.drawString("System & Connectivity", 12, textY, 2);
 
         System.setTextColor(C_WHITE, C_CARD);
-        System.drawString("OS:       KryonOS " + osVer, 14, 88, 2);
-        System.drawString("API:      Level " + apiLvl, 14, 108, 2);
-        System.drawString("WiFi:     " + (isOnline ? "CONNECTED" : "DISCONNECTED"), 14, 128, 2);
-        System.drawString("SSID:     " + ssid, 14, 148, 2);
-        System.drawString("IP:       " + ip, 14, 168, 2);
-        System.drawString("Signal:   " + rssi + " dBm", 14, 188, 2);
+        System.drawString("OS:       KryonOS " + osVer + " (API " + apiLvl + ")", 12, textY + (lineGap * 1), 2);
+        System.drawString("WiFi:     " + (isOnline ? "CONNECTED" : "DISCONNECTED"), 12, textY + (lineGap * 2), 2);
+        System.drawString("SSID:     " + ssid, 12, textY + (lineGap * 3), 2);
+        System.drawString("IP:       " + ip, 12, textY + (lineGap * 4), 2);
+        System.drawString("Signal:   " + rssi + " dBm", 12, textY + (lineGap * 5), 2);
 
         System.setTextColor(C_YELLOW, C_CARD);
-        System.drawString("Date: " + dateStr + " | " + timeStr, 14, 212, 2);
+        System.drawString("Clock: " + dateStr + " " + timeStr, 12, textY + (lineGap * 6), 2);
     }
 
-    // ৪. ফুটার বাটন [ PREV ] [ REFRESH ] [ NEXT ]
-    var fy = 282;
-    System.fillRoundRect(6, fy, 70, 32, 4, C_CARD);
-    System.drawRoundRect(6, fy, 70, 32, 4, C_BORDER);
-    System.setTextDatum(4);
-    System.setTextColor(C_WHITE, C_CARD);
-    System.drawString("< PREV", 41, fy + 16, 2);
+    // 4. Footer Navigation Buttons
+    var fBtnW = Math.floor((SW - 24) / 3);
+    if (System.setTextDatum) System.setTextDatum(4); // MC_DATUM
 
-    System.fillRoundRect(84, fy, 72, 32, 4, C_NAVY);
-    System.drawRoundRect(84, fy, 72, 32, 4, C_CYAN);
+    // PREV
+    System.fillRoundRect(6, FOOTER_Y, fBtnW, FOOTER_H, 4, C_CARD);
+    System.drawRoundRect(6, FOOTER_Y, fBtnW, FOOTER_H, 4, C_BORDER);
+    System.setTextColor(C_WHITE, C_CARD);
+    System.drawString("< PREV", 6 + Math.floor(fBtnW / 2), FOOTER_Y + Math.floor(FOOTER_H / 2), 2);
+
+    // REFRESH
+    var midX = 12 + fBtnW;
+    System.fillRoundRect(midX, FOOTER_Y, fBtnW, FOOTER_H, 4, C_NAVY);
+    System.drawRoundRect(midX, FOOTER_Y, fBtnW, FOOTER_H, 4, C_CYAN);
     System.setTextColor(C_CYAN, C_NAVY);
-    System.drawString("REFRESH", 120, fy + 16, 2);
+    System.drawString("REFRESH", midX + Math.floor(fBtnW / 2), FOOTER_Y + Math.floor(FOOTER_H / 2), 2);
 
-    System.fillRoundRect(164, fy, 70, 32, 4, C_CARD);
-    System.drawRoundRect(164, fy, 70, 32, 4, C_BORDER);
+    // NEXT
+    var rightX = 18 + (fBtnW * 2);
+    System.fillRoundRect(rightX, FOOTER_Y, fBtnW, FOOTER_H, 4, C_CARD);
+    System.drawRoundRect(rightX, FOOTER_Y, fBtnW, FOOTER_H, 4, C_BORDER);
     System.setTextColor(C_WHITE, C_CARD);
-    System.drawString("NEXT >", 199, fy + 16, 2);
+    System.drawString("NEXT >", rightX + Math.floor(fBtnW / 2), FOOTER_Y + Math.floor(FOOTER_H / 2), 2);
 }
 
-// --- টাচ হ্যান্ডলার ---
+// --- Unified Touch Router ---
 function handleTouchInput(tx, ty) {
-    // ১. ওপরে ট্যাব নির্বাচন (y: 33 to 53)
-    if (ty >= 33 && ty <= 53) {
-        var idx = Math.floor((tx - 6) / 58);
-        if (idx >= 0 && idx < tabNames.length) {
-            currentTab = idx;
-            renderUI();
-            return;
+    // 1. Exit Button [X]
+    if (tx >= SW - 40 && ty <= HEADER_H + 8) {
+        isRunning = false;
+        return;
+    }
+
+    // 2. Tab Selection
+    if (ty >= TAB_Y && ty <= TAB_Y + TAB_H) {
+        var tabGap = 4;
+        var totalTabW = SW - 8;
+        var tabW = Math.floor((totalTabW - (tabGap * (tabNames.length - 1))) / tabNames.length);
+        for (var i = 0; i < tabNames.length; i++) {
+            var tabStartX = 4 + (i * (tabW + tabGap));
+            if (tx >= tabStartX && tx <= tabStartX + tabW) {
+                currentTab = i;
+                renderUI();
+                return;
+            }
         }
     }
 
-    // ২. ফুটার বাটন (y: 282 to 314)
-    if (ty >= 282 && ty <= 314) {
-        if (tx >= 6 && tx <= 76) {
+    // 3. Footer Navigation Buttons
+    if (ty >= FOOTER_Y && ty <= FOOTER_Y + FOOTER_H) {
+        var fBtnW = Math.floor((SW - 24) / 3);
+        if (tx >= 6 && tx <= 6 + fBtnW) {
+            // PREV
             currentTab = (currentTab > 0) ? (currentTab - 1) : (tabNames.length - 1);
             renderUI();
             return;
-        } else if (tx >= 84 && tx <= 156) {
-            safeNotify("Refreshed", "Live metrics updated");
+        } else if (tx >= 12 + fBtnW && tx <= 12 + (fBtnW * 2)) {
+            // REFRESH
+            safeNotify("Refreshed", "Diagnostics updated");
             renderUI();
             return;
-        } else if (tx >= 164 && tx <= 234) {
+        } else if (tx >= 18 + (fBtnW * 2) && tx <= SW - 6) {
+            // NEXT
             currentTab = (currentTab < tabNames.length - 1) ? (currentTab + 1) : 0;
             renderUI();
             return;
@@ -257,11 +324,49 @@ function handleTouchInput(tx, ty) {
     }
 }
 
-// --- প্রথমবার স্ক্রিন রেন্ডার ---
+// --- Hardware Inputs (LilyGO T-Deck Plus Keyboard & Trackball) ---
+function handleHardwareInputs() {
+    // Trackball Navigation
+    if (typeof Trackball !== "undefined" && Trackball.getDelta) {
+        var tb = Trackball.getDelta();
+        if (tb.dx > 1 || tb.dy > 1) {
+            currentTab = (currentTab < tabNames.length - 1) ? (currentTab + 1) : 0;
+            renderUI();
+        } else if (tb.dx < -1 || tb.dy < -1) {
+            currentTab = (currentTab > 0) ? (currentTab - 1) : (tabNames.length - 1);
+            renderUI();
+        }
+        if (Trackball.isClicked && Trackball.isClicked()) {
+            safeNotify("Refreshed", "Diagnostics updated");
+            renderUI();
+        }
+    }
+
+    // Physical Keyboard Navigation
+    if (typeof Keyboard !== "undefined" && Keyboard.isAvailable && Keyboard.isAvailable()) {
+        var key = Keyboard.getKey();
+        if (key) {
+            var ch = String.fromCharCode(key);
+            if (ch === "q" || ch === "Q" || key === 27) { // ESC or Q exits
+                isRunning = false;
+            } else if (ch === "r" || ch === "R" || ch === " ") { // R or Space refreshes
+                safeNotify("Refreshed", "Diagnostics updated");
+                renderUI();
+            } else if (ch === "\t" || ch === "d" || ch === "D") { // Tab or D cycles next
+                currentTab = (currentTab < tabNames.length - 1) ? (currentTab + 1) : 0;
+                renderUI();
+            } else if (ch === "a" || ch === "A") { // A cycles prev
+                currentTab = (currentTab > 0) ? (currentTab - 1) : (tabNames.length - 1);
+                renderUI();
+            }
+        }
+    }
+}
+
+// --- Main Event Loop ---
 renderUI();
 
-// --- নন-ব্লকিং লুপ (ESP32 এবং সিমুলেটরে নিশ্চিত চলবে) ---
-while (true) {
+while (isRunning) {
     var t = null;
     try {
         if (typeof System !== "undefined" && System.getTouch) {
@@ -278,10 +383,13 @@ while (true) {
         wasTouched = false;
     }
 
-    // KryonOS কার্নেল এবং হার্ডওয়্যার ওয়াচডগ রিফ্রেশ
+    handleHardwareInputs();
+
     try {
         System.delay(20);
     } catch (e) {
         break;
     }
 }
+
+System.fillScreen(C_BLACK);
