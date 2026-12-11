@@ -1,12 +1,13 @@
 // ============================================================================
-// TextPad — Text File Reader & Editor for KryonOS
-// Compatible with Real ESP32 & Kryon Web Emulator
+// TextPad — Adaptive Text File Reader & Editor for KryonOS
+// Compatible with CYD (240x320), LilyGO T-Deck Plus (320x240), & Emulator
 // ============================================================================
 
-var SCREEN_W = System.screenWidth() || 240;
-var SCREEN_H = System.screenHeight() || 320;
+var SW = System.screenWidth() || 240;
+var SH = System.screenHeight() || 320;
+var IS_LANDSCAPE = (SW > SH);
 
-// Application Modes
+// Modes
 var MODE_BROWSER = 0;
 var MODE_VIEWER  = 1;
 var MODE_EDITOR  = 2;
@@ -14,7 +15,7 @@ var MODE_EDITOR  = 2;
 var currentMode = MODE_BROWSER;
 var isRunning = true;
 
-// Storage
+// Storage & Document State
 var NOTES_DIR = "notes/";
 var fileList = [];
 var currentFilePath = "";
@@ -23,43 +24,62 @@ var fileLines = [];
 var scrollOffset = 0;
 var isDirty = false;
 
+// Dynamic UI Layout Anchors
+var TOPBAR_H   = 32;
+var SUBBAR_Y   = 36;
+var SUBBAR_H   = 26;
+var FOOTER_H   = 28;
+var FOOTER_Y   = SH - FOOTER_H - 4; // Dynamically anchored above screen bottom
+var CONTENT_Y  = SUBBAR_Y + SUBBAR_H + 4;
+var CONTENT_H  = FOOTER_Y - CONTENT_Y - 4;
+
 // 16-Bit RGB565 Palette
-var C_BG     = 0x0000; // Deep Black
-var C_PANEL  = 0x18E3; // Dark Slate Navy
-var C_BORDER = 0x39E7; // Subtle Grey Border
-var C_ACCENT = 0x03D9; // 16-bit Royal Blue
+var C_BG     = 0x0000;
+var C_PANEL  = 0x18E3;
+var C_BORDER = 0x39E7;
+var C_ACCENT = 0x03D9;
 var C_WHITE  = 0xFFFF;
-var C_MUTED  = 0x8410; // Slate Grey
+var C_MUTED  = 0x8410;
 var C_YELLOW = 0xFFE0;
 var C_GREEN  = 0x07E0;
 var C_RED    = 0xF800;
 var C_CYAN   = 0x07FF;
 
 // ------------------------------------------------------------------------
-// File System Operations
+// File System & IPC Initialization
 // ------------------------------------------------------------------------
 function initApp() {
     if (!FS.exists(NOTES_DIR)) {
         FS.mkdir(NOTES_DIR);
     }
 
-    // Create a starter welcome note if notes folder is empty
     var samplePath = NOTES_DIR + "welcome.txt";
     if (!FS.exists(samplePath)) {
         var welcomeContent = "Welcome to TextPad on KryonOS!\n" +
                              "-----------------------------\n" +
                              "Features:\n" +
                              "1. Read text files smoothly.\n" +
-                             "2. Tap 'Edit' to edit lines.\n" +
-                             "3. Tap any line to modify it.\n" +
-                             "4. Tap '+ Line' to append text.\n" +
-                             "5. Tap 'Save' to commit changes.\n" +
+                             "2. Tap 'Edit' to modify lines.\n" +
+                             "3. Tap '+ Line' to append text.\n" +
+                             "4. Auto-scales for CYD & T-Deck.\n" +
                              "\n" +
                              "Enjoy writing on your device!";
         FS.writeTextFile(samplePath, welcomeContent);
     }
 
     scanFiles();
+
+    // Check if launched via IPC or File Association
+    if (typeof System !== "undefined" && System.ipc && System.ipc.getLaunchArgs) {
+        var launchArgs = System.ipc.getLaunchArgs();
+        if (launchArgs) {
+            var target = (typeof launchArgs === "string") ? launchArgs : (launchArgs.file || launchArgs.path);
+            if (target && FS.exists(target)) {
+                openFullPath(target);
+                return;
+            }
+        }
+    }
 }
 
 function scanFiles() {
@@ -77,12 +97,21 @@ function scanFiles() {
     }
 }
 
+function openFullPath(fullPath) {
+    var lastSlash = fullPath.lastIndexOf("/");
+    currentFileName = (lastSlash >= 0) ? fullPath.substring(lastSlash + 1) : fullPath;
+    currentFilePath = fullPath;
+    loadFileContent();
+}
+
 function openFile(fileName) {
     currentFileName = fileName;
     currentFilePath = NOTES_DIR + fileName;
+    loadFileContent();
+}
+
+function loadFileContent() {
     var content = FS.readTextFile(currentFilePath) || "";
-    
-    // Normalize newlines and split into line array
     var rawLines = content.replace(/\r/g, "").split("\n");
     fileLines = [];
     for (var i = 0; i < rawLines.length; i++) {
@@ -111,13 +140,9 @@ function saveCurrentFile() {
     if (ok) {
         isDirty = false;
         scanFiles();
-        if (System.notify) {
-            System.notify("Saved", currentFileName, "success", 2000);
-        }
+        if (System.notify) System.notify("Saved", currentFileName, "success", 1800);
     } else {
-        if (System.notify) {
-            System.notify("Error", "Could not save file!", "error", 2500);
-        }
+        if (System.notify) System.notify("Error", "Could not save file!", "error", 2200);
     }
 }
 
@@ -141,60 +166,67 @@ function deleteCurrentFile(fileName) {
     if (FS.exists(target)) {
         FS.deleteFile(target);
         scanFiles();
-        if (System.notify) {
-            System.notify("Deleted", fileName, "warning", 2000);
-        }
+        if (System.notify) System.notify("Deleted", fileName, "warning", 1800);
     }
 }
 
 // ------------------------------------------------------------------------
-// UI Drawing Routines
+// Dynamic Layout Drawing
 // ------------------------------------------------------------------------
 function drawTopBar() {
-    System.fillRect(0, 0, SCREEN_W, 32, C_PANEL);
-    System.drawLine(0, 32, SCREEN_W, 32, C_BORDER);
+    System.fillRect(0, 0, SW, TOPBAR_H, C_PANEL);
+    System.drawLine(0, TOPBAR_H, SW, TOPBAR_H, C_BORDER);
 
     System.setTextColor(C_WHITE, C_PANEL);
-    System.drawString("TextPad", 14, 8, 2);
+    System.drawString("TextPad", 10, 8, 2);
 
-    // Mode Tag
     System.setTextColor(C_CYAN, C_PANEL);
     var modeTag = "[Files]";
     if (currentMode === MODE_VIEWER) modeTag = "[Read]";
     if (currentMode === MODE_EDITOR) modeTag = isDirty ? "[Edit*]" : "[Edit]";
-    System.drawString(modeTag, 90, 8, 2);
+    System.drawString(modeTag, 85, 8, 2);
 
     // Exit Button [X]
-    System.fillRect(SCREEN_W - 35, 3, 30, 26, C_RED);
+    System.fillRect(SW - 34, 3, 30, 26, C_RED);
     System.setTextColor(C_WHITE, C_RED);
-    System.drawString("X", SCREEN_W - 25, 8, 2);
+    System.drawString("X", SW - 24, 8, 2);
 }
 
-// ------------------------------------------------------------------------
+function drawFooterScroll(canUp, canDown) {
+    var btnW = Math.min(100, Math.floor((SW - 36) / 2));
+
+    // UP Button
+    System.fillRoundRect(10, FOOTER_Y, btnW, FOOTER_H, 4, canUp ? C_ACCENT : C_PANEL);
+    System.setTextColor(C_WHITE, canUp ? C_ACCENT : C_PANEL);
+    System.drawString("< UP", 10 + Math.floor(btnW / 2) - 18, FOOTER_Y + 6, 2);
+
+    // DN Button
+    System.fillRoundRect(SW - btnW - 10, FOOTER_Y, btnW, FOOTER_H, 4, canDown ? C_ACCENT : C_PANEL);
+    System.setTextColor(C_WHITE, canDown ? C_ACCENT : C_PANEL);
+    System.drawString("DN >", SW - btnW - 10 + Math.floor(btnW / 2) - 18, FOOTER_Y + 6, 2);
+}
+
 // 1. FILE BROWSER SCREEN
-// ------------------------------------------------------------------------
 function drawBrowserScreen() {
-    System.fillRect(0, 33, SCREEN_W, SCREEN_H - 33, C_BG);
+    System.fillRect(0, TOPBAR_H + 1, SW, SH - TOPBAR_H - 1, C_BG);
 
     // Action Header
-    System.fillRoundRect(12, 38, 100, 28, 4, C_ACCENT);
+    System.fillRoundRect(10, SUBBAR_Y, 95, SUBBAR_H, 4, C_ACCENT);
     System.setTextColor(C_WHITE, C_ACCENT);
-    System.drawString("+ New File", 25, 44, 2);
+    System.drawString("+ New", 28, SUBBAR_Y + 5, 2);
 
-    System.fillRoundRect(125, 38, 100, 28, 4, C_PANEL);
-    System.drawRoundRect(125, 38, 100, 28, 4, C_BORDER);
+    System.fillRoundRect(112, SUBBAR_Y, 85, SUBBAR_H, 4, C_PANEL);
+    System.drawRoundRect(112, SUBBAR_Y, 85, SUBBAR_H, 4, C_BORDER);
     System.setTextColor(C_WHITE, C_PANEL);
-    System.drawString("Refresh", 148, 44, 2);
+    System.drawString("Refresh", 124, SUBBAR_Y + 5, 2);
 
-    // List Container
-    var startY = 74;
-    var itemH = 38;
-    var maxVis = 5;
+    var itemH = 34;
+    var maxVis = Math.max(2, Math.floor(CONTENT_H / itemH));
 
     if (fileList.length === 0) {
         System.setTextColor(C_MUTED, C_BG);
-        System.drawString("No files in notes/", 20, 140, 2);
-        System.drawString("Tap '+ New File' to create one.", 20, 165, 1);
+        System.drawString("No files in notes/", 20, CONTENT_Y + 20, 2);
+        System.drawString("Tap '+ New' to create one.", 20, CONTENT_Y + 45, 1);
         return;
     }
 
@@ -203,152 +235,118 @@ function drawBrowserScreen() {
         if (idx >= fileList.length) break;
 
         var fName = fileList[idx];
-        var curY = startY + (i * itemH);
+        var curY = CONTENT_Y + (i * itemH);
 
-        System.fillRoundRect(12, curY, SCREEN_W - 24, itemH - 4, 4, C_PANEL);
-        System.drawRoundRect(12, curY, SCREEN_W - 24, itemH - 4, 4, C_BORDER);
+        System.fillRoundRect(10, curY, SW - 20, itemH - 4, 4, C_PANEL);
+        System.drawRoundRect(10, curY, SW - 20, itemH - 4, 4, C_BORDER);
 
-        // Document Icon & Name
         System.setTextColor(C_YELLOW, C_PANEL);
-        System.drawString("#", 18, curY + 9, 2);
+        System.drawString("#", 16, curY + 8, 2);
 
         System.setTextColor(C_WHITE, C_PANEL);
-        var dispName = fName;
-        if (dispName.length > 16) dispName = dispName.substring(0, 14) + "..";
-        System.drawString(dispName, 32, curY + 9, 2);
+        var maxChars = IS_LANDSCAPE ? 26 : 14;
+        var dispName = (fName.length > maxChars) ? fName.substring(0, maxChars - 2) + ".." : fName;
+        System.drawString(dispName, 32, curY + 8, 2);
 
         // Delete Button
-        System.fillRoundRect(SCREEN_W - 55, curY + 5, 38, 24, 3, C_RED);
+        System.fillRoundRect(SW - 50, curY + 4, 34, itemH - 12, 3, C_RED);
         System.setTextColor(C_WHITE, C_RED);
-        System.drawString("Del", SCREEN_W - 46, curY + 9, 1);
+        System.drawString("Del", SW - 43, curY + 7, 1);
     }
 
-    // Scroll Footer
-    if (fileList.length > maxVis) {
-        System.fillRoundRect(12, 276, 100, 30, 4, (scrollOffset > 0) ? C_ACCENT : C_PANEL);
-        System.setTextColor(C_WHITE, (scrollOffset > 0) ? C_ACCENT : C_PANEL);
-        System.drawString("< UP", 42, 283, 2);
-
-        var canDown = (scrollOffset + maxVis < fileList.length);
-        System.fillRoundRect(SCREEN_W - 112, 276, 100, 30, 4, canDown ? C_ACCENT : C_PANEL);
-        System.setTextColor(C_WHITE, canDown ? C_ACCENT : C_PANEL);
-        System.drawString("DN >", SCREEN_W - 75, 283, 2);
-    }
+    drawFooterScroll(scrollOffset > 0, scrollOffset + maxVis < fileList.length);
 }
 
-// ------------------------------------------------------------------------
-// 2. TEXT VIEWER SCREEN (Reader Mode)
-// ------------------------------------------------------------------------
+// 2. TEXT VIEWER SCREEN
 function drawViewerScreen() {
-    System.fillRect(0, 33, SCREEN_W, SCREEN_H - 33, C_BG);
+    System.fillRect(0, TOPBAR_H + 1, SW, SH - TOPBAR_H - 1, C_BG);
 
     // Subheader Actions
-    System.fillRoundRect(12, 38, 70, 26, 4, C_PANEL);
-    System.drawRoundRect(12, 38, 70, 26, 4, C_BORDER);
+    System.fillRoundRect(10, SUBBAR_Y, 65, SUBBAR_H, 4, C_PANEL);
+    System.drawRoundRect(10, SUBBAR_Y, 65, SUBBAR_H, 4, C_BORDER);
     System.setTextColor(C_WHITE, C_PANEL);
-    System.drawString("< Files", 24, 43, 2);
+    System.drawString("< Files", 16, SUBBAR_Y + 5, 2);
 
-    System.fillRoundRect(88, 38, 70, 26, 4, C_ACCENT);
+    System.fillRoundRect(80, SUBBAR_Y, 65, SUBBAR_H, 4, C_ACCENT);
     System.setTextColor(C_WHITE, C_ACCENT);
-    System.drawString("Edit", 108, 43, 2);
+    System.drawString("Edit", 98, SUBBAR_Y + 5, 2);
 
     System.setTextColor(C_MUTED, C_BG);
-    var titleDisplay = currentFileName;
-    if (titleDisplay.length > 10) titleDisplay = titleDisplay.substring(0, 8) + "..";
-    System.drawString(titleDisplay, 168, 44, 1);
+    var titleChars = IS_LANDSCAPE ? 20 : 10;
+    var titleDisplay = (currentFileName.length > titleChars) ? currentFileName.substring(0, titleChars - 2) + ".." : currentFileName;
+    System.drawString(titleDisplay, 155, SUBBAR_Y + 7, 1);
 
-    // Text Display Area
-    var startY = 72;
-    var lineH = 17;
-    var maxVisLines = 11; // 11 lines visible comfortably
+    // Text Display Box
+    System.fillRoundRect(6, CONTENT_Y, SW - 12, CONTENT_H, 4, C_PANEL);
+    System.drawRoundRect(6, CONTENT_Y, SW - 12, CONTENT_H, 4, C_BORDER);
 
-    System.fillRoundRect(8, startY, SCREEN_W - 16, 196, 4, C_PANEL);
-    System.drawRoundRect(8, startY, SCREEN_W - 16, 196, 4, C_BORDER);
+    var lineH = 16;
+    var maxVisLines = Math.floor((CONTENT_H - 8) / lineH);
+    var maxLineChars = IS_LANDSCAPE ? 46 : 30;
 
     for (var i = 0; i < maxVisLines; i++) {
         var lineIdx = scrollOffset + i;
         if (lineIdx >= fileLines.length) break;
 
-        var curY = startY + 6 + (i * lineH);
+        var curY = CONTENT_Y + 6 + (i * lineH);
 
         // Line number
         System.setTextColor(C_YELLOW, C_PANEL);
         var numStr = String(lineIdx + 1);
         if (numStr.length === 1) numStr = " " + numStr;
-        System.drawString(numStr, 12, curY, 1);
+        System.drawString(numStr, 10, curY, 1);
 
-        // Line text
+        // Line content
         System.setTextColor(C_WHITE, C_PANEL);
         var text = fileLines[lineIdx];
-        if (text.length > 32) text = text.substring(0, 30) + "..";
-        System.drawString(text, 36, curY, 1);
+        if (text.length > maxLineChars) text = text.substring(0, maxLineChars - 2) + "..";
+        System.drawString(text, 34, curY, 1);
     }
 
-    // Scroll Control
-    System.fillRoundRect(12, 276, 100, 30, 4, (scrollOffset > 0) ? C_ACCENT : C_PANEL);
-    System.setTextColor(C_WHITE, (scrollOffset > 0) ? C_ACCENT : C_PANEL);
-    System.drawString("< UP", 42, 283, 2);
-
-    var canDown = (scrollOffset + maxVisLines < fileLines.length);
-    System.fillRoundRect(SCREEN_W - 112, 276, 100, 30, 4, canDown ? C_ACCENT : C_PANEL);
-    System.setTextColor(C_WHITE, canDown ? C_ACCENT : C_PANEL);
-    System.drawString("DN >", SCREEN_W - 75, 283, 2);
+    drawFooterScroll(scrollOffset > 0, scrollOffset + maxVisLines < fileLines.length);
 }
 
-// ------------------------------------------------------------------------
-// 3. TEXT EDITOR SCREEN (Line-By-Line Editor)
-// ------------------------------------------------------------------------
+// 3. TEXT EDITOR SCREEN
 function drawEditorScreen() {
-    System.fillRect(0, 33, SCREEN_W, SCREEN_H - 33, C_BG);
+    System.fillRect(0, TOPBAR_H + 1, SW, SH - TOPBAR_H - 1, C_BG);
 
-    // Subheader Actions: [ < View ] [ + Line ] [ Save ]
-    System.fillRoundRect(12, 38, 65, 26, 4, C_PANEL);
-    System.drawRoundRect(12, 38, 65, 26, 4, C_BORDER);
+    // Subheader Buttons
+    System.fillRoundRect(10, SUBBAR_Y, 65, SUBBAR_H, 4, C_PANEL);
+    System.drawRoundRect(10, SUBBAR_Y, 65, SUBBAR_H, 4, C_BORDER);
     System.setTextColor(C_WHITE, C_PANEL);
-    System.drawString("< View", 22, 43, 2);
+    System.drawString("< View", 16, SUBBAR_Y + 5, 2);
 
-    System.fillRoundRect(82, 38, 70, 26, 4, C_ACCENT);
+    System.fillRoundRect(80, SUBBAR_Y, 65, SUBBAR_H, 4, C_ACCENT);
     System.setTextColor(C_WHITE, C_ACCENT);
-    System.drawString("+ Line", 94, 43, 2);
+    System.drawString("+ Line", 90, SUBBAR_Y + 5, 2);
 
-    System.fillRoundRect(157, 38, 70, 26, 4, C_GREEN);
+    System.fillRoundRect(150, SUBBAR_Y, 65, SUBBAR_H, 4, C_GREEN);
     System.setTextColor(C_BG, C_GREEN);
-    System.drawString("Save", 175, 43, 2);
+    System.drawString("Save", 166, SUBBAR_Y + 5, 2);
 
-    // Editable Lines List
-    var startY = 72;
-    var boxH = 38;
-    var maxVis = 5;
+    var boxH = 34;
+    var maxVis = Math.max(2, Math.floor(CONTENT_H / boxH));
+    var maxChars = IS_LANDSCAPE ? 36 : 20;
 
     for (var i = 0; i < maxVis; i++) {
         var idx = scrollOffset + i;
-        var curY = startY + (i * boxH);
+        var curY = CONTENT_Y + (i * boxH);
 
         if (idx < fileLines.length) {
-            System.fillRoundRect(8, curY, SCREEN_W - 16, boxH - 4, 3, C_PANEL);
-            System.drawRoundRect(8, curY, SCREEN_W - 16, boxH - 4, 3, C_BORDER);
+            System.fillRoundRect(8, curY, SW - 16, boxH - 4, 3, C_PANEL);
+            System.drawRoundRect(8, curY, SW - 16, boxH - 4, 3, C_BORDER);
 
-            // Line number
             System.setTextColor(C_YELLOW, C_PANEL);
-            System.drawString(String(idx + 1) + ":", 14, curY + 10, 2);
+            System.drawString(String(idx + 1) + ":", 14, curY + 8, 2);
 
-            // Line text preview
             System.setTextColor(C_WHITE, C_PANEL);
             var lText = fileLines[idx] || "(empty line)";
-            if (lText.length > 22) lText = lText.substring(0, 20) + "..";
-            System.drawString(lText, 44, curY + 10, 2);
+            if (lText.length > maxChars) lText = lText.substring(0, maxChars - 2) + "..";
+            System.drawString(lText, 42, curY + 8, 2);
         }
     }
 
-    // Scroll Control
-    System.fillRoundRect(12, 276, 100, 30, 4, (scrollOffset > 0) ? C_ACCENT : C_PANEL);
-    System.setTextColor(C_WHITE, (scrollOffset > 0) ? C_ACCENT : C_PANEL);
-    System.drawString("< UP", 42, 283, 2);
-
-    var canDown = (scrollOffset + maxVis < fileLines.length);
-    System.fillRoundRect(SCREEN_W - 112, 276, 100, 30, 4, canDown ? C_ACCENT : C_PANEL);
-    System.setTextColor(C_WHITE, canDown ? C_ACCENT : C_PANEL);
-    System.drawString("DN >", SCREEN_W - 75, 283, 2);
+    drawFooterScroll(scrollOffset > 0, scrollOffset + maxVis < fileLines.length);
 }
 
 function render() {
@@ -359,143 +357,130 @@ function render() {
 }
 
 // ------------------------------------------------------------------------
-// Touch Event Router
+// Unified Touch & Input Router
 // ------------------------------------------------------------------------
 function handleTouch(x, y) {
-    // 1. Exit Button [X]
-    if (x >= SCREEN_W - 40 && y <= 32) {
+    // Top-bar Exit [X]
+    if (x >= SW - 40 && y <= TOPBAR_H) {
         isRunning = false;
         return;
     }
 
-    // 2. Browser Mode Touches
+    var btnW = Math.min(100, Math.floor((SW - 36) / 2));
+    var isFooterUp   = (x >= 10 && x <= 10 + btnW && y >= FOOTER_Y && y <= FOOTER_Y + FOOTER_H);
+    var isFooterDown = (x >= SW - btnW - 10 && x <= SW - 10 && y >= FOOTER_Y && y <= FOOTER_Y + FOOTER_H);
+
+    // Mode 1: Browser
     if (currentMode === MODE_BROWSER) {
-        // '+ New File' (12..112, 38..66)
-        if (x >= 12 && x <= 112 && y >= 38 && y <= 66) {
+        var itemH = 34;
+        var maxVis = Math.max(2, Math.floor(CONTENT_H / itemH));
+
+        if (x >= 10 && x <= 105 && y >= SUBBAR_Y && y <= SUBBAR_Y + SUBBAR_H) {
             createNewFile();
             return;
         }
-
-        // 'Refresh' (125..225, 38..66)
-        if (x >= 125 && x <= 225 && y >= 38 && y <= 66) {
+        if (x >= 112 && x <= 197 && y >= SUBBAR_Y && y <= SUBBAR_Y + SUBBAR_H) {
             scanFiles();
             render();
             return;
         }
-
-        // Scroll UP
-        if (fileList.length > 5 && x >= 12 && x <= 112 && y >= 276 && y <= 310) {
-            if (scrollOffset > 0) {
-                scrollOffset = Math.max(0, scrollOffset - 5);
-                render();
-            }
+        if (isFooterUp && scrollOffset > 0) {
+            scrollOffset = Math.max(0, scrollOffset - maxVis);
+            render();
+            return;
+        }
+        if (isFooterDown && (scrollOffset + maxVis < fileList.length)) {
+            scrollOffset = scrollOffset + maxVis;
+            render();
             return;
         }
 
-        // Scroll DOWN
-        if (fileList.length > 5 && x >= SCREEN_W - 112 && x <= SCREEN_W - 12 && y >= 276 && y <= 310) {
-            if (scrollOffset + 5 < fileList.length) {
-                scrollOffset = scrollOffset + 5;
-                render();
-            }
-            return;
-        }
-
-        // File Item Tap
-        var startY = 74;
-        var itemH = 38;
-        if (y >= startY && y <= startY + (5 * itemH)) {
-            var relIdx = Math.floor((y - startY) / itemH);
+        // Tap on items
+        if (y >= CONTENT_Y && y <= CONTENT_Y + (maxVis * itemH)) {
+            var relIdx = Math.floor((y - CONTENT_Y) / itemH);
             var fileIdx = scrollOffset + relIdx;
             if (fileIdx < fileList.length) {
-                // Check if 'Del' button tapped (right side)
-                if (x >= SCREEN_W - 60 && x <= SCREEN_W - 12) {
+                if (x >= SW - 55) {
                     deleteCurrentFile(fileList[fileIdx]);
-                    render();
-                    return;
+                } else {
+                    openFile(fileList[fileIdx]);
                 }
-                // Open file
-                openFile(fileList[fileIdx]);
+                render();
                 return;
             }
         }
     }
 
-    // 3. Viewer Mode Touches
+    // Mode 2: Viewer
     if (currentMode === MODE_VIEWER) {
-        // '< Files' (Back to browser)
-        if (x >= 12 && x <= 82 && y >= 38 && y <= 66) {
+        var lineH = 16;
+        var maxVisLines = Math.floor((CONTENT_H - 8) / lineH);
+
+        if (x >= 10 && x <= 75 && y >= SUBBAR_Y && y <= SUBBAR_Y + SUBBAR_H) {
             currentMode = MODE_BROWSER;
             scrollOffset = 0;
             render();
             return;
         }
-
-        // 'Edit' Button
-        if (x >= 88 && x <= 158 && y >= 38 && y <= 66) {
+        if (x >= 80 && x <= 145 && y >= SUBBAR_Y && y <= SUBBAR_Y + SUBBAR_H) {
             currentMode = MODE_EDITOR;
             scrollOffset = 0;
             render();
             return;
         }
-
-        // Scroll UP
-        if (x >= 12 && x <= 112 && y >= 276 && y <= 310) {
-            if (scrollOffset > 0) {
-                scrollOffset = Math.max(0, scrollOffset - 11);
-                render();
-            }
+        if (isFooterUp && scrollOffset > 0) {
+            scrollOffset = Math.max(0, scrollOffset - maxVisLines);
+            render();
             return;
         }
-
-        // Scroll DOWN
-        if (x >= SCREEN_W - 112 && x <= SCREEN_W - 12 && y >= 276 && y <= 310) {
-            if (scrollOffset + 11 < fileLines.length) {
-                scrollOffset = scrollOffset + 11;
-                render();
-            }
+        if (isFooterDown && (scrollOffset + maxVisLines < fileLines.length)) {
+            scrollOffset = scrollOffset + maxVisLines;
+            render();
             return;
         }
     }
 
-    // 4. Editor Mode Touches
+    // Mode 3: Editor
     if (currentMode === MODE_EDITOR) {
-        // '< View' (Return to reading)
-        if (x >= 12 && x <= 77 && y >= 38 && y <= 66) {
+        var eBoxH = 34;
+        var eMaxVis = Math.max(2, Math.floor(CONTENT_H / eBoxH));
+
+        if (x >= 10 && x <= 75 && y >= SUBBAR_Y && y <= SUBBAR_Y + SUBBAR_H) {
             currentMode = MODE_VIEWER;
             scrollOffset = 0;
             render();
             return;
         }
-
-        // '+ Line' (Append new line)
-        if (x >= 82 && x <= 152 && y >= 38 && y <= 66) {
+        if (x >= 80 && x <= 145 && y >= SUBBAR_Y && y <= SUBBAR_Y + SUBBAR_H) {
             var newText = System.prompt("New Line Text:", "");
             if (typeof newText === "string") {
                 fileLines.push(newText);
                 isDirty = true;
-                // Auto scroll to bottom
-                if (fileLines.length > 5) {
-                    scrollOffset = fileLines.length - 5;
-                }
+                if (fileLines.length > eMaxVis) scrollOffset = fileLines.length - eMaxVis;
                 render();
             }
             return;
         }
-
-        // 'Save' Button
-        if (x >= 157 && x <= 227 && y >= 38 && y <= 66) {
+        if (x >= 150 && x <= 215 && y >= SUBBAR_Y && y <= SUBBAR_Y + SUBBAR_H) {
             saveCurrentFile();
             render();
             return;
         }
+        if (isFooterUp && scrollOffset > 0) {
+            scrollOffset = Math.max(0, scrollOffset - eMaxVis);
+            render();
+            return;
+        }
+        if (isFooterDown && (scrollOffset + eMaxVis < fileLines.length)) {
+            scrollOffset = scrollOffset + eMaxVis;
+            render();
+            return;
+        }
 
-        // Tap a line to edit it
-        var eStartY = 72;
-        var eBoxH = 38;
-        if (y >= eStartY && y <= eStartY + (5 * eBoxH)) {
-            var eRelIdx = Math.floor((y - eStartY) / eBoxH);
-            var targetIdx = scrollOffset + eRelIdx;
+        // Tap line to edit
+        if (y >= CONTENT_Y && y <= CONTENT_Y + (eMaxVis * eBoxH)) {
+            var eRel = Math.floor((y - CONTENT_Y) / eBoxH);
+            var targetIdx = scrollOffset + eRel;
             if (targetIdx < fileLines.length) {
                 var edited = System.prompt("Edit Line " + (targetIdx + 1) + ":", fileLines[targetIdx]);
                 if (typeof edited === "string") {
@@ -506,29 +491,31 @@ function handleTouch(x, y) {
                 return;
             }
         }
+    }
+}
 
-        // Scroll UP
-        if (x >= 12 && x <= 112 && y >= 276 && y <= 310) {
+// ------------------------------------------------------------------------
+// Hardware Trackball Support (LilyGO T-Deck Plus)
+// ------------------------------------------------------------------------
+function handleHardwareInputs() {
+    if (typeof Trackball !== "undefined" && Trackball.getDelta) {
+        var tb = Trackball.getDelta();
+        if (tb.dy < -1) {
+            // Trackball roll up
             if (scrollOffset > 0) {
-                scrollOffset = Math.max(0, scrollOffset - 5);
+                scrollOffset = Math.max(0, scrollOffset - 1);
                 render();
             }
-            return;
-        }
-
-        // Scroll DOWN
-        if (x >= SCREEN_W - 112 && x <= SCREEN_W - 12 && y >= 276 && y <= 310) {
-            if (scrollOffset + 5 < fileLines.length) {
-                scrollOffset = scrollOffset + 5;
-                render();
-            }
-            return;
+        } else if (tb.dy > 1) {
+            // Trackball roll down
+            scrollOffset++;
+            render();
         }
     }
 }
 
 // ------------------------------------------------------------------------
-// Main Execution Loop
+// Main Loop
 // ------------------------------------------------------------------------
 initApp();
 render();
@@ -545,6 +532,7 @@ while (isRunning) {
         wasTouched = false;
     }
 
+    handleHardwareInputs();
     System.delay(20);
 }
 
