@@ -1,6 +1,6 @@
 // ============================================================================
-// OmniDict — Universal Master Dictionary for KryonOS (Responsive & ES5.1)
-// Auto-Fetch Online Catalog & Dynamic Pack Installer
+// OmniDict — Universal Master Dictionary for KryonOS (ES5.1 & Responsive)
+// Binary Uint8Array Streaming Parser (UTF-8 Safe), SD Guard & Progress Bar
 // ============================================================================
 
 var G = (typeof System !== "undefined" && typeof System.fillScreen === "function")
@@ -27,38 +27,62 @@ var SLICE_H = 30;
     }
 })();
 
-// App Navigation States
-var TAB_SEARCH   = 0;
-var TAB_LOCAL    = 1;
-var TAB_DOWNLOAD = 2;
-var STATE_DETAIL = 3;
+// App Navigation & Modal States
+var TAB_SEARCH        = 0;
+var TAB_LOCAL         = 1;
+var TAB_DOWNLOAD      = 2;
+var STATE_DETAIL      = 3;
+var STATE_NO_SD       = 4;
+var STATE_CONFIRM_DL  = 5;
+var STATE_DOWNLOADING = 6;
 
 var currentTab = TAB_SEARCH;
+var returnTabAfterModal = TAB_DOWNLOAD;
 var isRunning = true;
 
-var CATALOG_URL = "https://raw.githubusercontent.com/shifat100/KryonOS-Web/refs/heads/main/storage/omnidict/catalog.json";
-var DICT_DIR = "dicts/";
-var ACTIVE_CONF = "active_dict.txt";
+var CATALOG_URL    = "https://raw.githubusercontent.com/shifat100/KryonOS-Web/refs/heads/main/storage/omnidict/catalog.json";
+var LOCAL_DICT_DIR = "dicts/";
+var SD_BASE_DIR    = "/sd/omnidict";
+var SD_DICT_DIR    = "/sd/omnidict/dicts/";
+var ACTIVE_CONF    = "active_dict.txt";
 
-var activeDictId = "default";
-var activeDictData = {};
+var activeDictId    = "default";
+var activeDictData  = {};
+var isLargeDictMode = false;
+var activeDictPath  = "";
+var activeDictSize  = 0;
+var activeDictRoot  = 0x7B; // 0x7B '{' object map, 0x5B '[' array of objects
+var sparseIndex     = [];   // [{ word: String, offset: Number }]
 
-var searchQuery = "";
-var searchResults = [];
-var scrollOffset = 0;
+var searchQuery       = "";
+var searchResults     = [];
+var scrollOffset      = 0;
 var selectedResultIdx = 0;
-var selectedWord = "";
-var selectedMeaning = "";
-var selectedDesc = "";
+var selectedWord      = "";
+var selectedMeaning   = "";
+var selectedDesc      = "";
 
-var onlinePacks = [];
-var onlineScroll = 0;
-var catalogLoaded = false;
-var isDownloading = false;
-var packFilter = "";
+var onlinePacks       = [];
+var onlineScroll      = 0;
+var catalogLoaded     = false;
+var isDownloading     = false;
+var packFilter        = "";
 var downloadStatusMsg = "";
+var pendingPack       = null;
 
-var localPacks = [];
+// Streaming Download Progress State
+var dlPackName    = "";
+var dlTargetPath  = "";
+var dlPercent     = 0;
+var dlBytesRead   = 0;
+var dlTotalBytes  = 0;
+var dlSpeedKBps   = 0;
+var dlStartMs     = 0;
+var dlLastDrawMs  = 0;
+var dlLastPct     = -1;
+
+// Installed Packs: [{ id, path, onSD, size }]
+var localPacks  = [];
 var localScroll = 0;
 
 // Strict 16-Bit RGB565 Colors
@@ -73,6 +97,7 @@ var C_YELLOW = 0xFFE0;
 var C_GREEN  = 0x07E0;
 var C_RED    = 0xF800;
 var C_CYAN   = 0x07FF;
+var C_NAVY   = 0x10A2;
 
 // ------------------------------------------------------------------------
 // Responsive Layout Geometry & Sliced Buffer
@@ -194,7 +219,413 @@ function gDrawText(txt, x, y, fg, bg, font) {
 }
 
 // ------------------------------------------------------------------------
-// Dual Network Handler (Emulator Promise + ESP32 Sync Support)
+// SD Card Verification & Formatting Helpers
+// ------------------------------------------------------------------------
+function isSDCardAvailable() {
+    if (typeof FS === "undefined") return false;
+    try {
+        if (typeof FS.isSDMounted === "function") {
+            if (FS.isSDMounted()) return true;
+            if (typeof FS.mountSD === "function") {
+                FS.mountSD();
+                return !!FS.isSDMounted();
+            }
+            return false;
+        }
+        if (typeof FS.exists === "function") {
+            return !!FS.exists("/sd");
+        }
+    } catch (e) {}
+    return false;
+}
+
+function ensureSDDictDir() {
+    if (!isSDCardAvailable()) return false;
+    try {
+        if (!FS.exists(SD_BASE_DIR) && typeof FS.mkdir === "function") {
+            FS.mkdir(SD_BASE_DIR);
+        }
+        if (!FS.exists(SD_DICT_DIR) && typeof FS.mkdir === "function") {
+            FS.mkdir(SD_DICT_DIR);
+        }
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function promptInsertSDCard(backTab) {
+    returnTabAfterModal = (typeof backTab === "number") ? backTab : TAB_DOWNLOAD;
+    currentTab = STATE_NO_SD;
+    if (typeof System !== "undefined" && typeof System.notify === "function") {
+        System.notify({
+            title: "SD Card Required",
+            message: "Please insert SDCard to proceed",
+            icon: "warning",
+            duration: 2500
+        });
+    }
+    render();
+}
+
+function parseSizeStringToBytes(sizeStr) {
+    if (!sizeStr) return 0;
+    var s = String(sizeStr).toUpperCase().trim();
+    var num = parseFloat(s);
+    if (isNaN(num) || num <= 0) return 0;
+    if (s.indexOf("GB") !== -1) return Math.floor(num * 1024 * 1024 * 1024);
+    if (s.indexOf("MB") !== -1) return Math.floor(num * 1024 * 1024);
+    if (s.indexOf("KB") !== -1) return Math.floor(num * 1024);
+    return Math.floor(num);
+}
+
+function formatBytesMB(bytes) {
+    if (!bytes || bytes <= 0) return "0.00 MB";
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(2) + " MB";
+    return (bytes / 1024).toFixed(1) + " KB";
+}
+
+function getPackLanguageHint() {
+    var idLow = (activeDictId || "").toLowerCase();
+    if (idLow.indexOf("bn") !== -1) return "Bengali";
+    if (idLow.indexOf("ar") !== -1) return "Arabic";
+    if (idLow.indexOf("hi") !== -1) return "Hindi";
+    if (idLow.indexOf("ur") !== -1) return "Urdu";
+    return "Unicode";
+}
+
+// Safe ASCII sanitizer (avoids RegExp/UTF-8 issues on Duktape)
+function sanitizeAsciiString(str, fallbackLabel) {
+    if (str === null || typeof str === "undefined") return "";
+    var raw = String(str);
+    var out = "";
+    var prevSpace = false;
+    var hasNonAscii = false;
+
+    for (var i = 0; i < raw.length; i++) {
+        var c = raw.charCodeAt(i);
+        if (c >= 32 && c <= 126) {
+            if (c === 32) {
+                if (!prevSpace && out.length > 0) {
+                    out += " ";
+                    prevSpace = true;
+                }
+            } else {
+                out += raw.charAt(i);
+                prevSpace = false;
+            }
+        } else if (c === 10 || c === 13 || c === 9) {
+            if (!prevSpace && out.length > 0) {
+                out += " ";
+                prevSpace = true;
+            }
+        } else if (c > 126) {
+            hasNonAscii = true;
+        }
+    }
+
+    if (out.length > 0 && out.charAt(out.length - 1) === " ") {
+        out = out.substring(0, out.length - 1);
+    }
+    if (out === "()" || out === "[]") out = "";
+
+    if (out.length === 0 && (hasNonAscii || raw.length > 0)) {
+        return fallbackLabel || ("[" + getPackLanguageHint() + " translation - UTF8]");
+    }
+    return out;
+}
+
+// ------------------------------------------------------------------------
+// Binary Byte-Level JSON Helpers (Immune to Sliced UTF-8 Crash)
+// ------------------------------------------------------------------------
+function readBinaryChunk(filePath, offset, length) {
+    if (typeof FS === "undefined" || typeof FS.readChunk !== "function") return null;
+    try {
+        var raw = FS.readChunk(filePath, offset, length, true);
+        if (!raw) return null;
+        if (typeof raw === "string") {
+            var arr = new Uint8Array(raw.length);
+            for (var i = 0; i < raw.length; i++) {
+                arr[i] = raw.charCodeAt(i) & 0x7F;
+            }
+            return arr;
+        }
+        return raw;
+    } catch (e) {
+        return null;
+    }
+}
+
+function concatUint8(a, b) {
+    if (!a || a.length === 0) return b;
+    if (!b || b.length === 0) return a;
+    var out = new Uint8Array(a.length + b.length);
+    out.set(a, 0);
+    out.set(b, a.length);
+    return out;
+}
+
+function sliceUint8(buf, start, end) {
+    if (!buf) return new Uint8Array(0);
+    if (typeof buf.subarray === "function") return buf.subarray(start, end);
+    var len = Math.max(0, end - start);
+    var out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) out[i] = buf[start + i];
+    return out;
+}
+
+function hexVal(b) {
+    if (b >= 0x30 && b <= 0x39) return b - 0x30;
+    if (b >= 0x41 && b <= 0x46) return b - 0x41 + 10;
+    if (b >= 0x61 && b <= 0x66) return b - 0x61 + 10;
+    return -1;
+}
+
+// Decodes JSON string bytes [start..end) into printable ASCII without invoking Duktape UTF-8 decoder
+function decodeJsonByteRange(buf, start, end) {
+    var out = "";
+    var hasNonAscii = false;
+    var prevSpace = false;
+
+    for (var i = start; i < end; i++) {
+        var b = buf[i];
+        if (b === 0x5C && i + 1 < end) { // '\' escape
+            var nxt = buf[i + 1];
+            i++;
+            if (nxt === 0x22) { out += '"'; prevSpace = false; }
+            else if (nxt === 0x5C) { out += "\\"; prevSpace = false; }
+            else if (nxt === 0x2F) { out += "/"; prevSpace = false; }
+            else if (nxt === 0x6E || nxt === 0x72 || nxt === 0x74) {
+                if (!prevSpace && out.length > 0) { out += " "; prevSpace = true; }
+            } else if (nxt === 0x75 && i + 4 < end) { // \uXXXX
+                var h1 = hexVal(buf[i + 1]);
+                var h2 = hexVal(buf[i + 2]);
+                var h3 = hexVal(buf[i + 3]);
+                var h4 = hexVal(buf[i + 4]);
+                if (h1 >= 0 && h2 >= 0 && h3 >= 0 && h4 >= 0) {
+                    var cp = (h1 << 12) | (h2 << 8) | (h3 << 4) | h4;
+                    i += 4;
+                    if (cp >= 32 && cp <= 126) {
+                        out += String.fromCharCode(cp);
+                        prevSpace = (cp === 32);
+                    } else if (cp > 126) {
+                        hasNonAscii = true;
+                    }
+                }
+            }
+        } else if (b >= 0x20 && b <= 0x7E) {
+            if (b === 0x20) {
+                if (!prevSpace && out.length > 0) {
+                    out += " ";
+                    prevSpace = true;
+                }
+            } else {
+                out += String.fromCharCode(b);
+                prevSpace = false;
+            }
+        } else if (b >= 0x80) {
+            hasNonAscii = true;
+        }
+    }
+
+    if (out.length > 0 && out.charAt(out.length - 1) === " ") {
+        out = out.substring(0, out.length - 1);
+    }
+    if (out === "()" || out === "[]") out = "";
+
+    return {
+        text: out,
+        hasNonAscii: hasNonAscii
+    };
+}
+
+function skipWsBytes(buf, idx, end) {
+    while (idx < end) {
+        var b = buf[idx];
+        if (b === 0x20 || b === 0x09 || b === 0x0A || b === 0x0D) idx++;
+        else break;
+    }
+    return idx;
+}
+
+// Finds closing quote index for JSON string starting at quoteIdx (where buf[quoteIdx] === 0x22)
+function findClosingQuoteByte(buf, quoteIdx, end) {
+    var i = quoteIdx + 1;
+    while (i < end) {
+        var b = buf[i];
+        if (b === 0x5C) {
+            i += 2;
+            continue;
+        }
+        if (b === 0x22) return i;
+        i++;
+    }
+    return -1;
+}
+
+// Finds matching closing brace '}' for '{' at openIdx
+function findClosingBraceByte(buf, openIdx, end) {
+    var depth = 0;
+    var inStr = false;
+    var i = openIdx;
+    while (i < end) {
+        var b = buf[i];
+        if (inStr) {
+            if (b === 0x5C) { i += 2; continue; }
+            if (b === 0x22) inStr = false;
+        } else {
+            if (b === 0x22) inStr = true;
+            else if (b === 0x7B) depth++;
+            else if (b === 0x7D) {
+                depth--;
+                if (depth === 0) return i;
+            }
+        }
+        i++;
+    }
+    return -1;
+}
+
+function isSchemaKeyName(kLow) {
+    return (kLow === "meaning" || kLow === "desc" || kLow === "description" ||
+            kLow === "example" || kLow === "examples" || kLow === "pron" ||
+            kLow === "pronunciation" || kLow === "pos" || kLow === "partofspeech" ||
+            kLow === "en" || kLow === "english" || kLow === "bn" || kLow === "bangla" ||
+            kLow === "ar" || kLow === "arabic" || kLow === "word" || kLow === "term" ||
+            kLow === "id" || kLow === "index" || kLow === "synonym" || kLow === "synonyms");
+}
+
+// Extracts all "key": "val" string fields inside a JSON object slice [objStart..objEnd]
+function parseFieldsFromObjectBytes(buf, objStart, objEnd) {
+    var fields = [];
+    var i = objStart + 1;
+    while (i < objEnd) {
+        i = skipWsBytes(buf, i, objEnd);
+        if (i >= objEnd) break;
+        if (buf[i] === 0x22) { // '"'
+            var kClose = findClosingQuoteByte(buf, i, objEnd);
+            if (kClose < 0) break;
+            var kDec = decodeJsonByteRange(buf, i + 1, kClose);
+            var afterK = skipWsBytes(buf, kClose + 1, objEnd);
+            if (afterK < objEnd && buf[afterK] === 0x3A) { // ':'
+                var vStart = skipWsBytes(buf, afterK + 1, objEnd);
+                if (vStart < objEnd && buf[vStart] === 0x22) {
+                    var vClose = findClosingQuoteByte(buf, vStart, objEnd);
+                    if (vClose < 0) break;
+                    var vDec = decodeJsonByteRange(buf, vStart + 1, vClose);
+                    fields.push({
+                        key: kDec.text.toLowerCase(),
+                        text: vDec.text,
+                        hasNonAscii: vDec.hasNonAscii
+                    });
+                    i = vClose + 1;
+                    continue;
+                }
+            }
+            i = kClose + 1;
+        } else {
+            i++;
+        }
+    }
+    return fields;
+}
+
+function buildEntryFromObjectFields(fields, queryLow, requireQueryMatch) {
+    if (!fields || fields.length === 0) return null;
+
+    var word = "";
+    var wordFieldIdx = -1;
+    var wordKeys = ["word", "en", "english", "term", "headword", "title", "key", "q"];
+
+    for (var w = 0; w < wordKeys.length; w++) {
+        for (var i = 0; i < fields.length; i++) {
+            if (fields[i].key === wordKeys[w] && fields[i].text.length > 0) {
+                word = fields[i].text;
+                wordFieldIdx = i;
+                break;
+            }
+        }
+        if (word.length > 0) break;
+    }
+
+    if (word.length === 0) {
+        for (var j = 0; j < fields.length; j++) {
+            if (fields[j].text.length > 0 && fields[j].text.length <= 42) {
+                word = fields[j].text;
+                wordFieldIdx = j;
+                break;
+            }
+        }
+    }
+
+    if (word.length === 0) return null;
+
+    var wLow = word.toLowerCase();
+    var isPrefix = (queryLow.length === 0 || wLow.indexOf(queryLow) === 0);
+    var isSub = (!isPrefix && queryLow.length > 0 && wLow.indexOf(queryLow) !== -1);
+    if (requireQueryMatch && !isPrefix && !isSub) return null;
+
+    var meaning = "";
+    var desc = "";
+    var hadUtf8Meaning = false;
+    var meanKeys = ["meaning", "def", "definition", "en_meaning", "english_meaning", "synonym", "synonyms", "trans", "translation", "text", "value", "m"];
+
+    for (var m = 0; m < meanKeys.length; m++) {
+        for (var k = 0; k < fields.length; k++) {
+            if (k === wordFieldIdx) continue;
+            if (fields[k].key === meanKeys[m]) {
+                if (fields[k].text.length > 0) {
+                    meaning = fields[k].text;
+                    break;
+                } else if (fields[k].hasNonAscii) {
+                    hadUtf8Meaning = true;
+                }
+            }
+        }
+        if (meaning.length > 0) break;
+    }
+
+    if (meaning.length === 0) {
+        for (var r = 0; r < fields.length; r++) {
+            if (r === wordFieldIdx) continue;
+            if (fields[r].text.length > 0) {
+                meaning = fields[r].text;
+                break;
+            } else if (fields[r].hasNonAscii) {
+                hadUtf8Meaning = true;
+            }
+        }
+    }
+
+    // Collect secondary details (part of speech, pronunciation, example, description)
+    var descParts = [];
+    for (var d = 0; d < fields.length; d++) {
+        if (d === wordFieldIdx) continue;
+        if (fields[d].text.length > 0 && fields[d].text !== meaning) {
+            descParts.push(fields[d].key + ": " + fields[d].text);
+            if (descParts.length >= 3) break;
+        }
+    }
+    if (descParts.length > 0) {
+        desc = descParts.join(" | ");
+    }
+
+    if (meaning.length === 0) {
+        meaning = hadUtf8Meaning
+            ? ("[" + getPackLanguageHint() + " translation - UTF8]")
+            : "Entry found in dictionary";
+    }
+
+    return {
+        word: word,
+        meaning: meaning,
+        desc: desc,
+        isPrefix: isPrefix
+    };
+}
+
+// ------------------------------------------------------------------------
+// Dual Network Handler (For Small JSON Catalog)
 // ------------------------------------------------------------------------
 function fetchUrl(url, callback) {
     if (typeof Network === "undefined" || typeof Network.get !== "function") {
@@ -218,22 +649,37 @@ function fetchUrl(url, callback) {
 }
 
 // ------------------------------------------------------------------------
-// Initialization & Storage Operations
+// Initialization & Storage Operations (Local Sandbox + SD Card)
 // ------------------------------------------------------------------------
 function init() {
     if (typeof FS === "undefined") return;
-    if (!FS.exists(DICT_DIR) && typeof FS.mkdir === "function") {
-        FS.mkdir(DICT_DIR);
+    if (!FS.exists(LOCAL_DICT_DIR) && typeof FS.mkdir === "function") {
+        FS.mkdir(LOCAL_DICT_DIR);
     }
 
-    var starterPath = DICT_DIR + "default.json";
-    if (!FS.exists(starterPath)) {
+    var starterPath = LOCAL_DICT_DIR + "default.json";
+    var needsStarter = !FS.exists(starterPath);
+    if (!needsStarter) {
+        try {
+            var existing = FS.readTextFile(starterPath);
+            if (existing && existing.indexOf("\u0986\u09aa\u09c7\u09b2") !== -1) {
+                needsStarter = true;
+            }
+        } catch (e) {}
+    }
+
+    if (needsStarter) {
         var starterData = {
-            "apple": "আপেল (ফল)",
-            "book": "বই বা পুস্তক",
-            "computer": "কম্পিউটার বা গণকযন্ত্র",
-            "hello": "নমস্কার বা হ্যালো",
-            "kryonos": "একটি শক্তিশালী এমবেডেড ওএস"
+            "algorithm": { "meaning": "A step-by-step procedure for solving a problem", "desc": "Used in computing and mathematics." },
+            "apple": { "meaning": "A round crisp fruit with red, green, or yellow skin", "desc": "Grows on apple trees (Malus domestica)." },
+            "book": { "meaning": "A written or printed work consisting of pages", "desc": "Bound together inside a protective cover." },
+            "computer": { "meaning": "An electronic device for storing and processing data", "desc": "Executes instructions via hardware and software." },
+            "dictionary": { "meaning": "A reference listing words and their meanings", "desc": "Usually arranged in alphabetical order." },
+            "embedded": { "meaning": "Integrated into a dedicated hardware device", "desc": "Designed for real-time microcontroller tasks." },
+            "hello": { "meaning": "Used as a greeting or to begin a conversation", "desc": "Standard friendly salutation in English." },
+            "kryonos": { "meaning": "A lightweight GUI JavaScript OS for ESP32", "desc": "Supports dual-core rendering, SD, WiFi & BLE." },
+            "network": { "meaning": "A group of interconnected computers or devices", "desc": "Shares data over WiFi, BLE, or wired links." },
+            "storage": { "meaning": "Non-volatile memory for retaining digital data", "desc": "Includes internal LittleFS flash and SD cards." }
         };
         FS.writeTextFile(starterPath, JSON.stringify(starterData));
     }
@@ -249,86 +695,444 @@ function init() {
     loadActiveDictionary();
 }
 
-function scanLocalPacks() {
-    localPacks = [];
+function scanDirForPacks(dirPath, isSD) {
     if (typeof FS === "undefined" || typeof FS.listDir !== "function") return;
-    var files = FS.listDir(DICT_DIR);
-    if (files && files.length) {
-        for (var i = 0; i < files.length; i++) {
-            var fn = String(files[i]);
-            if (fn.indexOf(".json") !== -1) {
-                var lastSlash = fn.lastIndexOf("/");
-                var cleanName = (lastSlash >= 0) ? fn.substring(lastSlash + 1) : fn;
-                var cleanId = cleanName.replace(".json", "");
-                if (cleanId.length > 0) {
-                    localPacks.push(cleanId);
+    if (!FS.exists(dirPath)) return;
+    var files = FS.listDir(dirPath);
+    if (!files || !files.length) return;
+
+    for (var i = 0; i < files.length; i++) {
+        var fn = String(files[i]);
+        if (fn.indexOf(".json") !== -1) {
+            var lastSlash = fn.lastIndexOf("/");
+            var cleanName = (lastSlash >= 0) ? fn.substring(lastSlash + 1) : fn;
+            var cleanId = cleanName.replace(".json", "");
+            if (cleanId.length > 0) {
+                var fullPath = (fn.indexOf("/") === 0 || fn.indexOf(dirPath) === 0) ? fn : (dirPath + cleanName);
+                var sz = (typeof FS.getFileSize === "function") ? (FS.getFileSize(fullPath) || 0) : 0;
+                var replaced = false;
+                for (var j = 0; j < localPacks.length; j++) {
+                    if (localPacks[j].id === cleanId) {
+                        if (isSD) {
+                            localPacks[j] = { id: cleanId, path: fullPath, onSD: true, size: sz };
+                        }
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced) {
+                    localPacks.push({ id: cleanId, path: fullPath, onSD: isSD, size: sz });
                 }
             }
         }
     }
-    if (!activeDictId || localPacks.indexOf(activeDictId) === -1) {
-        activeDictId = (localPacks.length > 0) ? localPacks[0] : "default";
+}
+
+function findPackById(id) {
+    for (var i = 0; i < localPacks.length; i++) {
+        if (localPacks[i].id === id) return localPacks[i];
+    }
+    return null;
+}
+
+function scanLocalPacks() {
+    localPacks = [];
+    scanDirForPacks(LOCAL_DICT_DIR, false);
+    if (isSDCardAvailable()) {
+        scanDirForPacks(SD_DICT_DIR, true);
+    }
+
+    if (!activeDictId || !findPackById(activeDictId)) {
+        activeDictId = (localPacks.length > 0) ? localPacks[0].id : "default";
     }
     localScroll = Math.max(0, Math.min(localScroll, Math.max(0, localPacks.length - L.localMaxVis)));
 }
 
+// ------------------------------------------------------------------------
+// Hybrid Dictionary Loader & Pure-Byte Sparse Indexer (Zero UTF-8 Crash)
+// ------------------------------------------------------------------------
+function buildSparseIndex(filePath, fileSize) {
+    sparseIndex = [];
+    if (fileSize <= 0) return;
+
+    // Detect root JSON container ('{' vs '[') from header bytes
+    var hdr = readBinaryChunk(filePath, 0, 256);
+    if (hdr && hdr.length > 0) {
+        var sIdx = skipWsBytes(hdr, 0, hdr.length);
+        if (sIdx < hdr.length && (hdr[sIdx] === 0x7B || hdr[sIdx] === 0x5B)) {
+            activeDictRoot = hdr[sIdx];
+        }
+    }
+
+    var samples = 24;
+    var step = Math.floor(fileSize / samples);
+    if (step < 4096) step = 4096;
+
+    for (var pos = 0; pos < fileSize; pos += step) {
+        var buf = readBinaryChunk(filePath, pos, 512);
+        if (!buf || buf.length === 0) continue;
+
+        var idx = 0;
+        while (idx < buf.length) {
+            if (buf[idx] === 0x22) { // '"'
+                var qEnd = findClosingQuoteByte(buf, idx, buf.length);
+                if (qEnd < 0) break;
+                var after = skipWsBytes(buf, qEnd + 1, buf.length);
+                if (after < buf.length && buf[after] === 0x3A) { // ':'
+                    var keyDec = decodeJsonByteRange(buf, idx + 1, qEnd);
+                    var wLow = keyDec.text.toLowerCase();
+                    if (wLow.length >= 1 && wLow.length <= 32 && !isSchemaKeyName(wLow)) {
+                        var c0 = wLow.charCodeAt(0);
+                        if (c0 >= 97 && c0 <= 122) {
+                            sparseIndex.push({
+                                word: wLow,
+                                offset: pos
+                            });
+                            break;
+                        }
+                    }
+                }
+                idx = qEnd + 1;
+            } else {
+                idx++;
+            }
+        }
+    }
+}
+
 function loadActiveDictionary() {
     if (!activeDictId) activeDictId = "default";
-    var filePath = DICT_DIR + activeDictId + ".json";
-    if (typeof FS !== "undefined" && FS.exists(filePath)) {
+    var packEntry = findPackById(activeDictId);
+    var filePath = packEntry ? packEntry.path : (LOCAL_DICT_DIR + activeDictId + ".json");
+
+    activeDictData  = {};
+    isLargeDictMode = false;
+    activeDictPath  = filePath;
+    activeDictSize  = 0;
+    activeDictRoot  = 0x7B;
+    sparseIndex     = [];
+
+    if (typeof FS === "undefined" || !FS.exists(filePath)) {
+        performSearch(searchQuery);
+        return;
+    }
+
+    var fSize = (typeof FS.getFileSize === "function") ? (FS.getFileSize(filePath) || 0) : 0;
+    activeDictSize = fSize;
+
+    // Stream files > 24 KB via binary Uint8Array chunks to stay well under Duktape's 90 KB heap
+    if (fSize > 24576 && typeof FS.readChunk === "function") {
+        isLargeDictMode = true;
+        buildSparseIndex(filePath, fSize);
+    } else {
         try {
             var content = FS.readTextFile(filePath);
-            activeDictData = (typeof content === "string") ? (JSON.parse(content) || {}) : (content || {});
+            var parsed = (typeof content === "string") ? (JSON.parse(content) || {}) : (content || {});
+            if (parsed && typeof parsed.length === "number") {
+                for (var i = 0; i < parsed.length; i++) {
+                    var row = parsed[i];
+                    if (row && typeof row === "object") {
+                        var wKey = row.word || row.en || row.term || row.key;
+                        if (wKey) activeDictData[String(wKey)] = row;
+                    }
+                }
+            } else {
+                activeDictData = parsed;
+            }
         } catch (e) {
             activeDictData = {};
         }
-    } else {
-        activeDictData = {};
     }
+
     performSearch(searchQuery);
 }
 
+// Scans a Uint8Array chunk for dictionary entries (supports both Map and Array-of-Objects JSON)
+function scanEntriesInBytes(buf, queryLow, prefixList, subList, seenMap, maxWant) {
+    var len = buf.length;
+    var i = 0;
+
+    // Mode 1: Top-level JSON Array of entry objects: [ { "word": "...", "meaning": "..." }, ... ]
+    if (activeDictRoot === 0x5B) {
+        while (i < len) {
+            if (buf[i] === 0x7B) { // '{'
+                var objEnd = findClosingBraceByte(buf, i, len);
+                if (objEnd < 0) {
+                    // Incomplete object at end of chunk; return index so next chunk carries it over
+                    return { done: false, consumed: i };
+                }
+                var fields = parseFieldsFromObjectBytes(buf, i, objEnd);
+                var entry = buildEntryFromObjectFields(fields, queryLow, true);
+                if (entry) {
+                    var wLowA = entry.word.toLowerCase();
+                    if (!seenMap[wLowA]) {
+                        seenMap[wLowA] = true;
+                        if (entry.isPrefix) prefixList.push(entry);
+                        else subList.push(entry);
+                        if (prefixList.length >= maxWant) {
+                            return { done: true, consumed: objEnd + 1 };
+                        }
+                    }
+                }
+                i = objEnd + 1;
+            } else {
+                i++;
+            }
+        }
+        return { done: false, consumed: len };
+    }
+
+    // Mode 2: Top-level JSON Object Map: { "word": "meaning" } or { "word": { ... } }
+    var lastSafePos = 0;
+    while (i < len) {
+        if (buf[i] === 0x22) { // '"'
+            var kClose = findClosingQuoteByte(buf, i, len);
+            if (kClose < 0) return { done: false, consumed: i };
+
+            var afterK = skipWsBytes(buf, kClose + 1, len);
+            if (afterK >= len) return { done: false, consumed: i };
+
+            if (buf[afterK] === 0x3A) { // ':'
+                var vStart = skipWsBytes(buf, afterK + 1, len);
+                if (vStart >= len) return { done: false, consumed: i };
+
+                var kDec = decodeJsonByteRange(buf, i + 1, kClose);
+                var rawWord = kDec.text;
+                var wLow = rawWord.toLowerCase();
+
+                if (buf[vStart] === 0x22) { // String value: "word": "meaning"
+                    var vClose = findClosingQuoteByte(buf, vStart, len);
+                    if (vClose < 0) return { done: false, consumed: i };
+
+                    if (rawWord.length > 0 && !isSchemaKeyName(wLow) && !seenMap[wLow]) {
+                        var isPref = (queryLow.length === 0 || wLow.indexOf(queryLow) === 0);
+                        var isSub = (!isPref && queryLow.length > 0 && wLow.indexOf(queryLow) !== -1);
+                        if (isPref || isSub) {
+                            var vDec = decodeJsonByteRange(buf, vStart + 1, vClose);
+                            var mText = vDec.text.length > 0
+                                ? vDec.text
+                                : (vDec.hasNonAscii ? ("[" + getPackLanguageHint() + " translation - UTF8]") : "Definition in pack");
+                            seenMap[wLow] = true;
+                            var itemS = { word: rawWord, meaning: mText, desc: "" };
+                            if (isPref) prefixList.push(itemS);
+                            else subList.push(itemS);
+                            if (prefixList.length >= maxWant) {
+                                return { done: true, consumed: vClose + 1 };
+                            }
+                        }
+                    }
+                    i = vClose + 1;
+                    lastSafePos = i;
+                    continue;
+                } else if (buf[vStart] === 0x7B) { // Nested object value: "word": { ... }
+                    var bClose = findClosingBraceByte(buf, vStart, len);
+                    if (bClose < 0) return { done: false, consumed: i };
+
+                    if (rawWord.length > 0 && !isSchemaKeyName(wLow) && !seenMap[wLow]) {
+                        var isPrefO = (queryLow.length === 0 || wLow.indexOf(queryLow) === 0);
+                        var isSubO = (!isPrefO && queryLow.length > 0 && wLow.indexOf(queryLow) !== -1);
+                        if (isPrefO || isSubO) {
+                            var subFields = parseFieldsFromObjectBytes(buf, vStart, bClose);
+                            var built = buildEntryFromObjectFields(subFields, "", false);
+                            var mObj = built ? built.meaning : ("[" + getPackLanguageHint() + " translation - UTF8]");
+                            var dObj = built ? built.desc : "";
+                            seenMap[wLow] = true;
+                            var itemO = { word: rawWord, meaning: mObj, desc: dObj };
+                            if (isPrefO) prefixList.push(itemO);
+                            else subList.push(itemO);
+                            if (prefixList.length >= maxWant) {
+                                return { done: true, consumed: bClose + 1 };
+                            }
+                        }
+                    }
+                    i = bClose + 1;
+                    lastSafePos = i;
+                    continue;
+                }
+            }
+            i = kClose + 1;
+            lastSafePos = i;
+        } else {
+            i++;
+        }
+    }
+
+    return { done: false, consumed: Math.max(lastSafePos, Math.max(0, len - 512)) };
+}
+
+function searchLargeDictFile(queryLow) {
+    var prefixList = [];
+    var subList = [];
+    var seenMap = {};
+    var maxWant = 40;
+
+    if (!activeDictPath || activeDictSize <= 0 || typeof FS.readChunk !== "function") {
+        return [];
+    }
+
+    var startOffset = 0;
+    if (queryLow.length > 0 && sparseIndex.length > 0) {
+        for (var i = 0; i < sparseIndex.length; i++) {
+            if (sparseIndex[i].word <= queryLow) {
+                startOffset = Math.max(0, sparseIndex[i].offset - 4096);
+            } else {
+                break;
+            }
+        }
+    }
+
+    var chunkSize = 8192;
+    var maxScanBytes = (queryLow.length === 0) ? 24576 : Math.min(activeDictSize, 655360);
+    var pos = startOffset;
+    var scanned = 0;
+    var carry = null;
+
+    while (pos < activeDictSize && scanned < maxScanBytes) {
+        var readLen = Math.min(chunkSize, activeDictSize - pos);
+        var chunk = readBinaryChunk(activeDictPath, pos, readLen);
+        if (!chunk || chunk.length === 0) break;
+
+        var combined = concatUint8(carry, chunk);
+        var st = scanEntriesInBytes(combined, queryLow, prefixList, subList, seenMap, maxWant);
+        if (st.done) break;
+
+        if (st.consumed < combined.length && (combined.length - st.consumed) <= 4096) {
+            carry = sliceUint8(combined, st.consumed, combined.length);
+        } else {
+            carry = null;
+        }
+
+        pos += readLen;
+        scanned += readLen;
+
+        if ((scanned % 32768) === 0 && typeof System !== "undefined" && typeof System.delay === "function") {
+            System.delay(1);
+        }
+    }
+
+    // Fallback scan from byte 0 if indexed jump missed
+    if (prefixList.length === 0 && subList.length === 0 && startOffset > 0) {
+        pos = 0;
+        scanned = 0;
+        carry = null;
+        var fallbackCap = Math.min(startOffset, 393216);
+        while (pos < fallbackCap) {
+            var rLen = Math.min(chunkSize, fallbackCap - pos);
+            var ch2 = readBinaryChunk(activeDictPath, pos, rLen);
+            if (!ch2 || ch2.length === 0) break;
+            var comb2 = concatUint8(carry, ch2);
+            var st2 = scanEntriesInBytes(comb2, queryLow, prefixList, subList, seenMap, maxWant);
+            if (st2.done) break;
+            if (st2.consumed < comb2.length && (comb2.length - st2.consumed) <= 4096) {
+                carry = sliceUint8(comb2, st2.consumed, comb2.length);
+            } else {
+                carry = null;
+            }
+            pos += rLen;
+            scanned += rLen;
+            if ((scanned % 32768) === 0 && typeof System !== "undefined" && typeof System.delay === "function") {
+                System.delay(1);
+            }
+        }
+    }
+
+    return prefixList.concat(subList).slice(0, maxWant);
+}
+
 // ------------------------------------------------------------------------
-// Search Engine
+// Search Engine (Small In-Memory JSON + Large Streaming JSON)
 // ------------------------------------------------------------------------
+function extractMeaningFromSmallVal(val) {
+    var m = "";
+    var d = "";
+
+    if (typeof val === "string") {
+        m = val;
+    } else if (val && typeof val === "object") {
+        var mKeys = ["meaning", "en", "english", "def", "definition", "trans", "translation", "text", "value", "m", "bn", "ar"];
+        for (var i = 0; i < mKeys.length; i++) {
+            var cand = val[mKeys[i]];
+            if (typeof cand === "string" && cand.trim().length > 0) {
+                var clean = sanitizeAsciiString(cand, "");
+                if (clean.length > 0) {
+                    m = clean;
+                    break;
+                } else if (!m) {
+                    m = cand;
+                }
+            } else if (cand && typeof cand.length === "number" && cand.length > 0) {
+                m = String(cand[0]);
+                break;
+            }
+        }
+
+        var dKeys = ["desc", "description", "example", "examples", "pron", "pronunciation", "pos", "partOfSpeech", "d"];
+        for (var j = 0; j < dKeys.length; j++) {
+            var dc = val[dKeys[j]];
+            if (typeof dc === "string" && dc.trim().length > 0) {
+                d = dc;
+                break;
+            } else if (dc && typeof dc.length === "number" && dc.length > 0) {
+                d = String(dc[0]);
+                break;
+            }
+        }
+    }
+
+    return {
+        meaning: sanitizeAsciiString(m, "[" + getPackLanguageHint() + " translation - UTF8]"),
+        desc: sanitizeAsciiString(d, "")
+    };
+}
+
 function performSearch(query) {
     searchQuery = (query || "").toLowerCase().trim();
     searchResults = [];
     scrollOffset = 0;
     selectedResultIdx = 0;
 
+    if (isLargeDictMode) {
+        searchResults = searchLargeDictFile(searchQuery);
+        return;
+    }
+
     if (!activeDictData || typeof activeDictData !== "object") return;
+
+    var prefixMatches = [];
+    var subMatches = [];
 
     for (var k in activeDictData) {
         if (activeDictData.hasOwnProperty(k)) {
-            if (searchQuery.length === 0 || k.toLowerCase().indexOf(searchQuery) === 0) {
-                var val = activeDictData[k];
-                var m = "";
-                var d = "";
+            var kLow = k.toLowerCase();
+            var isPrefix = (searchQuery.length === 0 || kLow.indexOf(searchQuery) === 0);
+            var isSub    = (!isPrefix && searchQuery.length > 0 && kLow.indexOf(searchQuery) !== -1);
 
-                if (typeof val === "string") {
-                    m = val;
-                } else if (val && typeof val === "object") {
-                    m = val.meaning || val.m || "";
-                    d = val.desc || val.d || "";
-                }
-
-                searchResults.push({
+            if (isPrefix || isSub) {
+                var info = extractMeaningFromSmallVal(activeDictData[k]);
+                var entry = {
                     word: k,
-                    meaning: m,
-                    desc: d
-                });
+                    meaning: info.meaning,
+                    desc: info.desc
+                };
+                if (isPrefix) prefixMatches.push(entry);
+                else subMatches.push(entry);
 
-                if (searchResults.length >= 80) break;
+                if (prefixMatches.length >= 80) break;
             }
         }
     }
+
+    searchResults = prefixMatches.concat(subMatches).slice(0, 80);
 }
 
 // ------------------------------------------------------------------------
-// Online Catalog & Download Logic
+// Online Catalog & Streaming SD Card Download Logic
 // ------------------------------------------------------------------------
 function fetchOnlineCatalog() {
+    if (!isSDCardAvailable()) {
+        promptInsertSDCard(TAB_SEARCH);
+        return;
+    }
     if (typeof Network === "undefined") {
         downloadStatusMsg = "Network API unavailable";
         render();
@@ -365,47 +1169,147 @@ function fetchOnlineCatalog() {
     });
 }
 
-function downloadPack(pack) {
-    if (typeof Network === "undefined") return;
+function requestDownloadPack(pack) {
+    if (!isSDCardAvailable()) {
+        promptInsertSDCard(TAB_DOWNLOAD);
+        return;
+    }
+    if (typeof Network === "undefined") {
+        downloadStatusMsg = "Network API unavailable";
+        render();
+        return;
+    }
     if (typeof Network.isConnected === "function" && !Network.isConnected()) {
         if (typeof Network.showWiFiPrompt === "function") Network.showWiFiPrompt();
+        downloadStatusMsg = "WiFi not connected!";
+        render();
         return;
     }
 
+    pendingPack = pack;
+    currentTab = STATE_CONFIRM_DL;
+    render();
+}
+
+function startStreamingDownload(pack) {
+    if (!pack) return;
+    if (!ensureSDDictDir()) {
+        promptInsertSDCard(TAB_DOWNLOAD);
+        return;
+    }
+
+    if (typeof Network === "undefined" || typeof Network.downloadFile !== "function") {
+        downloadStatusMsg = "Streaming API unavailable";
+        currentTab = TAB_DOWNLOAD;
+        render();
+        return;
+    }
+
+    var targetFile = SD_DICT_DIR + pack.id + ".json";
+    var estTotal = parseSizeStringToBytes(pack.size);
+
     isDownloading = true;
-    downloadStatusMsg = "Downloading " + pack.name + "...";
+    dlPackName    = pack.name || pack.id;
+    dlTargetPath  = targetFile;
+    dlPercent     = 0;
+    dlBytesRead   = 0;
+    dlTotalBytes  = estTotal;
+    dlSpeedKBps   = 0;
+    dlStartMs     = (typeof System !== "undefined" && typeof System.millis === "function") ? System.millis() : 0;
+    dlLastDrawMs  = 0;
+    dlLastPct     = -1;
+
+    currentTab = STATE_DOWNLOADING;
     render();
 
-    var targetFile = DICT_DIR + pack.id + ".json";
+    try {
+        if (FS.exists(targetFile) && typeof FS.deleteFile === "function") {
+            FS.deleteFile(targetFile);
+        }
+    } catch (e) {}
 
-    fetchUrl(pack.url, function (res) {
-        isDownloading = false;
-        var status = (res && typeof res.status !== "undefined") ? res.status : ((res && res.statusCode) || 0);
-        var body = (res && res.body) ? res.body : ((res && res.data) || "");
+    var ok = false;
+    try {
+        ok = Network.downloadFile(pack.url, targetFile, function (bytesRead, totalBytes) {
+            dlBytesRead = bytesRead || 0;
+            var effectiveTotal = (totalBytes && totalBytes > 0) ? totalBytes : estTotal;
+            dlTotalBytes = effectiveTotal;
 
-        if (status === 200 && body) {
-            try {
-                var rawStr = (typeof body === "string") ? body : JSON.stringify(body);
-                if (typeof body === "string") JSON.parse(body);
-                FS.writeTextFile(targetFile, rawStr);
-                scanLocalPacks();
+            if (effectiveTotal > 0) {
+                dlPercent = Math.min(99, Math.floor((dlBytesRead / effectiveTotal) * 100));
+            } else {
+                dlPercent = Math.min(95, Math.floor((dlBytesRead / 1048576) * 20));
+            }
 
-                activeDictId = pack.id;
-                FS.writeTextFile(ACTIVE_CONF, activeDictId);
-                loadActiveDictionary();
+            var now = (typeof System !== "undefined" && typeof System.millis === "function") ? System.millis() : (dlLastDrawMs + 150);
+            var elapsedSec = Math.max(0.1, (now - dlStartMs) / 1000.0);
+            dlSpeedKBps = Math.floor((dlBytesRead / 1024) / elapsedSec);
 
-                downloadStatusMsg = pack.name + " installed!";
-                if (typeof System !== "undefined" && typeof System.notify === "function") {
-                    System.notify("Downloaded", pack.name + " activated!", "success", 2500);
+            if (dlPercent !== dlLastPct || (now - dlLastDrawMs) >= 140) {
+                dlLastPct = dlPercent;
+                dlLastDrawMs = now;
+                render();
+            }
+        }, 180000, false);
+    } catch (e) {
+        ok = false;
+    }
+
+    isDownloading = false;
+
+    var finalSize = (FS.exists(targetFile) && typeof FS.getFileSize === "function") ? (FS.getFileSize(targetFile) || 0) : 0;
+
+    if (ok && finalSize > 0) {
+        // Verify JSON opening byte via binary Uint8Array read (never UTF-8 string chunk)
+        var validHeader = true;
+        var headBytes = readBinaryChunk(targetFile, 0, 64);
+        if (headBytes && headBytes.length > 0) {
+            var firstIdx = skipWsBytes(headBytes, 0, headBytes.length);
+            if (firstIdx < headBytes.length) {
+                var fb = headBytes[firstIdx];
+                if (fb !== 0x7B && fb !== 0x5B) { // '{' or '['
+                    validHeader = false;
                 }
-            } catch (e) {
-                downloadStatusMsg = "Invalid JSON from server!";
+            }
+        }
+
+        if (validHeader) {
+            dlPercent = 100;
+            dlBytesRead = finalSize;
+            dlTotalBytes = finalSize;
+            render();
+            if (typeof System !== "undefined" && typeof System.delay === "function") {
+                System.delay(300);
+            }
+
+            scanLocalPacks();
+            activeDictId = pack.id;
+            FS.writeTextFile(ACTIVE_CONF, activeDictId);
+            loadActiveDictionary();
+
+            downloadStatusMsg = pack.name + " saved to SD!";
+            if (typeof System !== "undefined" && typeof System.notify === "function") {
+                System.notify({
+                    title: "Download Complete",
+                    message: pack.name + " saved to SDCard",
+                    icon: "success",
+                    duration: 2500
+                });
             }
         } else {
-            downloadStatusMsg = "Download failed (HTTP " + status + ")";
+            if (typeof FS.deleteFile === "function") FS.deleteFile(targetFile);
+            downloadStatusMsg = "Invalid JSON response!";
         }
-        render();
-    });
+    } else {
+        try {
+            if (FS.exists(targetFile) && typeof FS.deleteFile === "function") FS.deleteFile(targetFile);
+        } catch (e) {}
+        downloadStatusMsg = "Stream failed! Check WiFi/SD";
+    }
+
+    pendingPack = null;
+    currentTab = TAB_DOWNLOAD;
+    render();
 }
 
 function getFilteredOnlinePacks() {
@@ -458,7 +1362,7 @@ function drawTabBarSlice() {
 
     for (var i = 0; i < 3; i++) {
         var tx = i * tabW;
-        var isSel = (currentTab === tabs[i].id && currentTab !== STATE_DETAIL);
+        var isSel = (currentTab === tabs[i].id);
         var bg = isSel ? C_ACCENT : C_PANEL;
         var fg = isSel ? C_WHITE : C_MUTED;
         gFillRoundRect(tx + 2, L.tabY + 2, tabW - 4, L.tabH - 3, 4, bg);
@@ -523,7 +1427,7 @@ function drawSearchTabSlice() {
         gDrawRoundRect(L.marginX, curY, sW, L.searchItemH - 4, 4, isSel ? C_ACCENT : C_BORDER);
 
         gDrawText(item.word, L.marginX + 6, curY + (L.compact ? 2 : 4), C_YELLOW, C_PANEL, f);
-        var m = item.meaning;
+        var m = item.meaning || "Tap to view details";
         if (m.length > maxMeanChars) m = m.substring(0, maxMeanChars - 2) + "..";
         gDrawText(m, L.marginX + 6, curY + (L.compact ? 13 : 19), C_WHITE, C_PANEL, 1);
     }
@@ -563,7 +1467,7 @@ function drawWordDetailSlice() {
 
     if (selectedDesc && selectedDesc.length > 0 && y + 20 < maxBackY) {
         y += 4;
-        gDrawText("Description:", cardX + 8, y, C_CYAN, C_PANEL, 1);
+        gDrawText("Details:", cardX + 8, y, C_CYAN, C_PANEL, 1);
         y += 12;
         var dChars = Math.max(20, Math.floor((cardW - 18) / 6));
         var dLines = wrapText(selectedDesc, dChars);
@@ -583,10 +1487,10 @@ function drawWordDetailSlice() {
 
 function drawLocalTabSlice() {
     var f = L.compact ? 1 : 2;
-    gDrawText("Installed Language Files", L.marginX + 2, L.contentY + 4, C_WHITE, C_BG, f);
+    gDrawText("Installed Dictionary Packs", L.marginX + 2, L.contentY + 4, C_WHITE, C_BG, f);
 
     if (localPacks.length === 0) {
-        gDrawText("No files in dicts/", L.marginX + 6, L.contentY + 40, C_MUTED, C_BG, f);
+        gDrawText("No dictionary files found", L.marginX + 6, L.contentY + 40, C_MUTED, C_BG, f);
         gDrawText("Tap 'Online' tab to get packs.", L.marginX + 6, L.contentY + 60, C_MUTED, C_BG, 1);
         return;
     }
@@ -597,7 +1501,8 @@ function drawLocalTabSlice() {
         var idx = localScroll + i;
         if (idx >= localPacks.length) break;
 
-        var pid = localPacks[idx];
+        var item = localPacks[idx];
+        var pid = item.id;
         var isAct = (pid === activeDictId);
         var curY = startY + (i * L.localItemH);
         var bg = isAct ? C_ACT_BG : C_PANEL;
@@ -605,7 +1510,8 @@ function drawLocalTabSlice() {
         gFillRoundRect(L.marginX, curY, boxW, L.localItemH - 4, 4, bg);
         gDrawRoundRect(L.marginX, curY, boxW, L.localItemH - 4, 4, isAct ? C_GREEN : C_BORDER);
 
-        gDrawText(pid + ".json", L.marginX + 6, curY + (L.compact ? 3 : 5), C_WHITE, bg, f);
+        var locTag = item.onSD ? " (SD)" : " (Flash)";
+        gDrawText(pid + locTag, L.marginX + 6, curY + (L.compact ? 3 : 5), C_WHITE, bg, f);
         gDrawText(isAct ? "[ACTIVE PACK]" : "Tap to activate", L.marginX + 6, curY + (L.compact ? 15 : 22), isAct ? C_YELLOW : C_MUTED, bg, 1);
 
         if (localPacks.length > 1) {
@@ -659,7 +1565,7 @@ function drawDownloadTabSlice() {
 
         var p = list[idx];
         var curY = startY + (i * L.dlItemH);
-        var isInstalled = (localPacks.indexOf(p.id) !== -1);
+        var isInstalled = (findPackById(p.id) !== null);
         var isActive = (activeDictId === p.id);
 
         gFillRoundRect(L.marginX, curY, boxW, L.dlItemH - 4, 4, C_PANEL);
@@ -690,6 +1596,155 @@ function drawDownloadTabSlice() {
     }
 }
 
+// ------------------------------------------------------------------------
+// Modal Dialog 1: No SDCard Warning Dialog
+// ------------------------------------------------------------------------
+function drawNoSDDialogSlice() {
+    var boxX = L.marginX + 4;
+    var boxY = L.contentY + 12;
+    var boxW = SCREEN_W - (boxX * 2);
+    var boxH = SCREEN_H - boxY - 14;
+    var f = L.compact ? 1 : 2;
+    var lineStep = L.compact ? 13 : 18;
+
+    gFillRoundRect(boxX, boxY, boxW, boxH, 6, C_PANEL);
+    gDrawRoundRect(boxX, boxY, boxW, boxH, 6, C_RED);
+
+    gFillRoundRect(boxX + 2, boxY + 2, boxW - 4, L.compact ? 18 : 24, 4, C_RED);
+    gDrawText("SD Card Missing!", boxX + 10, boxY + (L.compact ? 5 : 6), C_WHITE, C_RED, f);
+
+    var ty = boxY + (L.compact ? 26 : 36);
+    var maxChars = Math.max(18, Math.floor((boxW - 20) / (f === 2 ? 8 : 6)));
+    var msgLines = wrapText("Please insert SDCard to proceed with online dictionary downloads.", maxChars);
+    for (var i = 0; i < msgLines.length; i++) {
+        gDrawText(msgLines[i], boxX + 10, ty + (i * lineStep), C_WHITE, C_PANEL, f);
+    }
+
+    var btnW = 90;
+    var btnH = L.compact ? 20 : 28;
+    var btnX = (SCREEN_W - btnW) >> 1;
+    var btnY = boxY + boxH - btnH - 8;
+    gFillRoundRect(btnX, btnY, btnW, btnH, 4, C_ACCENT);
+    gDrawText("OK", btnX + ((btnW - (f === 2 ? 16 : 12)) >> 1), btnY + ((btnH - (f === 2 ? 14 : 8)) >> 1), C_WHITE, C_ACCENT, f);
+}
+
+// ------------------------------------------------------------------------
+// Modal Dialog 2: Pre-Download Info Dialog (Displays Catalog Pack Info)
+// ------------------------------------------------------------------------
+function getConfirmDialogButtons() {
+    var boxX = L.marginX + 2;
+    var boxY = L.contentY + 6;
+    var boxW = SCREEN_W - (boxX * 2);
+    var boxH = SCREEN_H - boxY - 8;
+    var btnH = L.compact ? 20 : 26;
+    var btnY = boxY + boxH - btnH - 6;
+    var btnW = Math.floor((boxW - 24) / 2);
+    return {
+        boxX: boxX, boxY: boxY, boxW: boxW, boxH: boxH,
+        cancelX: boxX + 8,
+        dlX: boxX + boxW - btnW - 8,
+        btnY: btnY,
+        btnW: btnW,
+        btnH: btnH
+    };
+}
+
+function drawConfirmDownloadDialogSlice() {
+    if (!pendingPack) return;
+    var g = getConfirmDialogButtons();
+    var f = L.compact ? 1 : 2;
+    var step = L.compact ? 12 : 16;
+
+    gFillRoundRect(g.boxX, g.boxY, g.boxW, g.boxH, 6, C_PANEL);
+    gDrawRoundRect(g.boxX, g.boxY, g.boxW, g.boxH, 6, C_CYAN);
+
+    var hdrH = L.compact ? 16 : 22;
+    gFillRoundRect(g.boxX + 2, g.boxY + 2, g.boxW - 4, hdrH, 4, C_NAVY);
+    gDrawText("Pack Information", g.boxX + 8, g.boxY + (L.compact ? 4 : 5), C_CYAN, C_NAVY, f);
+
+    var y = g.boxY + hdrH + 6;
+    var maxChars = Math.max(20, Math.floor((g.boxW - 16) / 6));
+
+    var nameLine = "Name: " + (pendingPack.name || pendingPack.id);
+    if (nameLine.length > maxChars) nameLine = nameLine.substring(0, maxChars - 2) + "..";
+    gDrawText(nameLine, g.boxX + 8, y, C_YELLOW, C_PANEL, 1);
+    y += step;
+
+    var langLine = "Lang: " + (pendingPack.from || "?") + " -> " + (pendingPack.to || "?") + "  [" + pendingPack.id + "]";
+    gDrawText(langLine, g.boxX + 8, y, C_WHITE, C_PANEL, 1);
+    y += step;
+
+    var statLine = "Size: " + (pendingPack.size || "Unknown") + " | Words: " + (pendingPack.words || "?");
+    gDrawText(statLine, g.boxX + 8, y, C_GREEN, C_PANEL, 1);
+    y += step;
+
+    var infoText = pendingPack.description || pendingPack.desc || pendingPack.info || ("Stream to /sd/omnidict/dicts/" + pendingPack.id + ".json");
+    var infoLines = wrapText(infoText, maxChars);
+    for (var i = 0; i < infoLines.length && y + 10 < g.btnY - 4; i++) {
+        gDrawText(infoLines[i], g.boxX + 8, y, C_MUTED, C_PANEL, 1);
+        y += 12;
+    }
+
+    // Cancel Button
+    gFillRoundRect(g.cancelX, g.btnY, g.btnW, g.btnH, 4, C_RED);
+    gDrawText("Cancel", g.cancelX + ((g.btnW - (f === 2 ? 48 : 36)) >> 1), g.btnY + ((g.btnH - (f === 2 ? 14 : 8)) >> 1), C_WHITE, C_RED, f);
+
+    // Download Button
+    gFillRoundRect(g.dlX, g.btnY, g.btnW, g.btnH, 4, C_GREEN);
+    gDrawText("Download", g.dlX + ((g.btnW - (f === 2 ? 64 : 48)) >> 1), g.btnY + ((g.btnH - (f === 2 ? 14 : 8)) >> 1), C_BG, C_GREEN, f);
+}
+
+// ------------------------------------------------------------------------
+// Modal Dialog 3: Real-Time SD Card Streaming Progress Bar
+// ------------------------------------------------------------------------
+function drawDownloadingProgressSlice() {
+    var boxX = L.marginX + 2;
+    var boxY = L.contentY + 8;
+    var boxW = SCREEN_W - (boxX * 2);
+    var boxH = SCREEN_H - boxY - 12;
+    var f = L.compact ? 1 : 2;
+
+    gFillRoundRect(boxX, boxY, boxW, boxH, 6, C_PANEL);
+    gDrawRoundRect(boxX, boxY, boxW, boxH, 6, C_ACCENT);
+
+    var hdrH = L.compact ? 16 : 22;
+    gFillRoundRect(boxX + 2, boxY + 2, boxW - 4, hdrH, 4, C_NAVY);
+    gDrawText("Streaming to SDCard", boxX + 8, boxY + (L.compact ? 4 : 5), C_CYAN, C_NAVY, f);
+
+    var y = boxY + hdrH + (L.compact ? 8 : 12);
+    var maxChars = Math.max(20, Math.floor((boxW - 16) / 6));
+
+    var titleStr = dlPackName;
+    if (titleStr.length > maxChars) titleStr = titleStr.substring(0, maxChars - 2) + "..";
+    gDrawText(titleStr, boxX + 8, y, C_YELLOW, C_PANEL, f);
+    y += (L.compact ? 14 : 20);
+
+    var barX = boxX + 10;
+    var barW = boxW - 20;
+    var barH = L.compact ? 14 : 20;
+    gFillRoundRect(barX, y, barW, barH, 4, C_BG);
+    gDrawRoundRect(barX, y, barW, barH, 4, C_BORDER);
+
+    var fillW = Math.floor(((barW - 4) * Math.max(0, Math.min(100, dlPercent))) / 100);
+    if (fillW > 0) {
+        gFillRoundRect(barX + 2, y + 2, fillW, barH - 4, 3, (dlPercent >= 100) ? C_GREEN : C_CYAN);
+    }
+
+    var pctStr = dlPercent + "%";
+    var pctX = barX + ((barW - (pctStr.length * 6)) >> 1);
+    var pctY = y + ((barH - 8) >> 1);
+    gDrawText(pctStr, pctX, pctY, (dlPercent > 55) ? C_BG : C_WHITE, -1, 1);
+
+    y += barH + (L.compact ? 8 : 12);
+
+    var sizeProg = formatBytesMB(dlBytesRead) + " / " + formatBytesMB(dlTotalBytes);
+    gDrawText(sizeProg, boxX + 8, y, C_WHITE, C_PANEL, 1);
+    y += 13;
+
+    var spdStr = "Speed: " + dlSpeedKBps + " KB/s -> SD";
+    gDrawText(spdStr, boxX + 8, y, C_MUTED, C_PANEL, 1);
+}
+
 function wrapText(str, maxLen) {
     if (!str || typeof str !== "string") return [];
     var lines = [];
@@ -714,6 +1769,9 @@ function renderSlice() {
     else if (currentTab === STATE_DETAIL) drawWordDetailSlice();
     else if (currentTab === TAB_LOCAL) drawLocalTabSlice();
     else if (currentTab === TAB_DOWNLOAD) drawDownloadTabSlice();
+    else if (currentTab === STATE_NO_SD) drawNoSDDialogSlice();
+    else if (currentTab === STATE_CONFIRM_DL) drawConfirmDownloadDialogSlice();
+    else if (currentTab === STATE_DOWNLOADING) drawDownloadingProgressSlice();
 }
 
 function render() {
@@ -748,22 +1806,60 @@ function openDetailAt(idx) {
 }
 
 function handleTouch(x, y) {
-    // Exit App [X]
     if (x >= SCREEN_W - 40 && y <= L.topH + 4) {
         isRunning = false;
         return;
     }
+    if (isDownloading || currentTab === STATE_DOWNLOADING) return;
 
-    // Tabs
+    if (currentTab === STATE_NO_SD) {
+        var boxY = L.contentY + 12;
+        var boxH = SCREEN_H - boxY - 14;
+        var btnH = L.compact ? 20 : 28;
+        var btnY = boxY + boxH - btnH - 8;
+        if (y >= btnY - 10 && y <= btnY + btnH + 10) {
+            currentTab = returnTabAfterModal;
+            render();
+        }
+        return;
+    }
+
+    if (currentTab === STATE_CONFIRM_DL) {
+        var g = getConfirmDialogButtons();
+        if (y >= g.btnY - 8 && y <= g.btnY + g.btnH + 8) {
+            if (x >= g.cancelX - 4 && x <= g.cancelX + g.btnW + 4) {
+                pendingPack = null;
+                currentTab = TAB_DOWNLOAD;
+                render();
+                return;
+            }
+            if (x >= g.dlX - 4 && x <= g.dlX + g.btnW + 4) {
+                startStreamingDownload(pendingPack);
+                return;
+            }
+        }
+        return;
+    }
+
     if (y >= L.tabY && y <= L.tabY + L.tabH) {
         var tabW = Math.floor(SCREEN_W / 3);
         var newTab = Math.min(2, Math.floor(x / tabW));
         if (newTab !== currentTab) {
-            currentTab = newTab;
-            if (currentTab === TAB_DOWNLOAD && !catalogLoaded) {
-                fetchOnlineCatalog();
-            } else if (currentTab === TAB_LOCAL) {
+            if (newTab === TAB_DOWNLOAD) {
+                if (!isSDCardAvailable()) {
+                    promptInsertSDCard(currentTab);
+                    return;
+                }
+                currentTab = TAB_DOWNLOAD;
+                if (!catalogLoaded) {
+                    fetchOnlineCatalog();
+                    return;
+                }
+            } else if (newTab === TAB_LOCAL) {
+                currentTab = TAB_LOCAL;
                 scanLocalPacks();
+            } else {
+                currentTab = newTab;
             }
             render();
         }
@@ -772,7 +1868,6 @@ function handleTouch(x, y) {
 
     var footBtnW = Math.min(104, Math.floor((SCREEN_W - L.marginX * 2 - 12) / 2));
 
-    // Search Tab
     if (currentTab === TAB_SEARCH) {
         var sY = L.contentY + 3;
         if (y >= sY && y <= sY + L.searchBarH) {
@@ -816,7 +1911,6 @@ function handleTouch(x, y) {
         }
     }
 
-    // Detail View Back
     if (currentTab === STATE_DETAIL) {
         var cardY = L.contentY + 4;
         var cardH = SCREEN_H - cardY - 6;
@@ -831,7 +1925,6 @@ function handleTouch(x, y) {
         return;
     }
 
-    // Local Packs Tab
     if (currentTab === TAB_LOCAL) {
         if (localPacks.length > L.localMaxVis && y >= L.footY && y <= L.footY + L.footH) {
             if (x <= L.marginX + footBtnW && localScroll > 0) {
@@ -854,19 +1947,19 @@ function handleTouch(x, y) {
             if (y >= curY && y <= curY + L.localItemH) {
                 var delW = L.compact ? 30 : 40;
                 if (x >= SCREEN_W - L.marginX - delW - 8 && localPacks.length > 1) {
-                    var delId = localPacks[idx];
-                    var delPath = DICT_DIR + delId + ".json";
-                    if (typeof FS.deleteFile === "function") FS.deleteFile(delPath);
-                    else if (typeof FS.remove === "function") FS.remove(delPath);
+                    var delItem = localPacks[idx];
+                    if (typeof FS.deleteFile === "function") FS.deleteFile(delItem.path);
+                    else if (typeof FS.remove === "function") FS.remove(delItem.path);
                     scanLocalPacks();
-                    if (activeDictId === delId) {
-                        activeDictId = (localPacks.length > 0) ? localPacks[0] : "default";
+                    if (activeDictId === delItem.id) {
+                        activeDictId = (localPacks.length > 0) ? localPacks[0].id : "default";
+                        FS.writeTextFile(ACTIVE_CONF, activeDictId);
                         loadActiveDictionary();
                     }
                     render();
                     return;
                 }
-                activeDictId = localPacks[idx];
+                activeDictId = localPacks[idx].id;
                 FS.writeTextFile(ACTIVE_CONF, activeDictId);
                 loadActiveDictionary();
                 render();
@@ -875,7 +1968,6 @@ function handleTouch(x, y) {
         }
     }
 
-    // Download Tab
     if (currentTab === TAB_DOWNLOAD) {
         var barY = L.contentY + 3;
         var refW = L.compact ? 54 : 72;
@@ -923,13 +2015,13 @@ function handleTouch(x, y) {
                 var itemTop = dStartY + (j * L.dlItemH);
                 if (y >= itemTop && y <= itemTop + L.dlItemH && x >= SCREEN_W - L.marginX - actW - 10) {
                     var p = list[oIdx];
-                    if (localPacks.indexOf(p.id) !== -1) {
+                    if (findPackById(p.id) !== null) {
                         activeDictId = p.id;
                         FS.writeTextFile(ACTIVE_CONF, activeDictId);
                         loadActiveDictionary();
                         render();
                     } else {
-                        downloadPack(p);
+                        requestDownloadPack(p);
                     }
                     return;
                 }
@@ -968,11 +2060,18 @@ function readKeyString() {
 var _tbClickDown = false;
 
 function handlePhysicalInputs() {
+    if (isDownloading || currentTab === STATE_DOWNLOADING) return;
+
     if (typeof Trackball !== "undefined" && typeof Trackball.getDelta === "function") {
         var d = Trackball.getDelta();
         if (d && (d.dx !== 0 || d.dy !== 0)) {
-            if (Math.abs(d.dx) > Math.abs(d.dy) && currentTab !== STATE_DETAIL) {
-                currentTab = (currentTab + (d.dx > 0 ? 1 : 2)) % 3;
+            if (Math.abs(d.dx) > Math.abs(d.dy) && currentTab <= TAB_DOWNLOAD) {
+                var nextT = (currentTab + (d.dx > 0 ? 1 : 2)) % 3;
+                if (nextT === TAB_DOWNLOAD && !isSDCardAvailable()) {
+                    promptInsertSDCard(currentTab);
+                    return;
+                }
+                currentTab = nextT;
                 if (currentTab === TAB_DOWNLOAD && !catalogLoaded) fetchOnlineCatalog();
                 else if (currentTab === TAB_LOCAL) scanLocalPacks();
                 render();
@@ -985,8 +2084,17 @@ function handlePhysicalInputs() {
         }
         var tbClick = (typeof Trackball.isClicked === "function") ? !!Trackball.isClicked() : false;
         if (tbClick && !_tbClickDown) {
-            if (currentTab === TAB_SEARCH && searchResults.length > 0) openDetailAt(selectedResultIdx);
-            else if (currentTab === STATE_DETAIL) { currentTab = TAB_SEARCH; render(); }
+            if (currentTab === STATE_NO_SD) {
+                currentTab = returnTabAfterModal;
+                render();
+            } else if (currentTab === STATE_CONFIRM_DL) {
+                startStreamingDownload(pendingPack);
+            } else if (currentTab === TAB_SEARCH && searchResults.length > 0) {
+                openDetailAt(selectedResultIdx);
+            } else if (currentTab === STATE_DETAIL) {
+                currentTab = TAB_SEARCH;
+                render();
+            }
         }
         _tbClickDown = tbClick;
     }
@@ -996,8 +2104,38 @@ function handlePhysicalInputs() {
     var low = key.toLowerCase();
 
     if (low === "escape" || low === "esc" || key === "\x1b") {
-        if (currentTab === STATE_DETAIL) { currentTab = TAB_SEARCH; render(); }
-        else isRunning = false;
+        if (currentTab === STATE_NO_SD) {
+            currentTab = returnTabAfterModal;
+            render();
+        } else if (currentTab === STATE_CONFIRM_DL) {
+            pendingPack = null;
+            currentTab = TAB_DOWNLOAD;
+            render();
+        } else if (currentTab === STATE_DETAIL) {
+            currentTab = TAB_SEARCH;
+            render();
+        } else {
+            isRunning = false;
+        }
+        return;
+    }
+
+    if (currentTab === STATE_NO_SD) {
+        if (low === "enter" || low === "return" || low === " " || low === "space" || key === "\n" || key === "\r") {
+            currentTab = returnTabAfterModal;
+            render();
+        }
+        return;
+    }
+
+    if (currentTab === STATE_CONFIRM_DL) {
+        if (low === "enter" || low === "return" || key === "\n" || key === "\r") {
+            startStreamingDownload(pendingPack);
+        } else if (low === "backspace" || key === "\b" || low === "c") {
+            pendingPack = null;
+            currentTab = TAB_DOWNLOAD;
+            render();
+        }
         return;
     }
 
@@ -1010,14 +2148,24 @@ function handlePhysicalInputs() {
     }
 
     if (low === "left" || low === "arrowleft" || low === "key_left") {
-        currentTab = (currentTab + 2) % 3;
+        var prevT = (currentTab + 2) % 3;
+        if (prevT === TAB_DOWNLOAD && !isSDCardAvailable()) {
+            promptInsertSDCard(currentTab);
+            return;
+        }
+        currentTab = prevT;
         if (currentTab === TAB_DOWNLOAD && !catalogLoaded) fetchOnlineCatalog();
         else if (currentTab === TAB_LOCAL) scanLocalPacks();
         render();
         return;
     }
     if (low === "right" || low === "arrowright" || low === "key_right") {
-        currentTab = (currentTab + 1) % 3;
+        var nextTab = (currentTab + 1) % 3;
+        if (nextTab === TAB_DOWNLOAD && !isSDCardAvailable()) {
+            promptInsertSDCard(currentTab);
+            return;
+        }
+        currentTab = nextTab;
         if (currentTab === TAB_DOWNLOAD && !catalogLoaded) fetchOnlineCatalog();
         else if (currentTab === TAB_LOCAL) scanLocalPacks();
         render();
