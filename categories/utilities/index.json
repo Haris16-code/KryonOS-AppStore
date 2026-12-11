@@ -5,7 +5,8 @@
       "meta_sha256": "50f9d8071902b6ad9247f6544ad8c8e50eb48b3ae0259de15cc59a68b6d02e31",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Age-Calculator/main.js",
       "app_sha256": "a2cc49034739a61e84001fdcfe2ea7e864a8bd6d45ec8eecd5ef31f3bbf6a51a",
-      "api": 2
+      "api": 2,
+      "packageName": "com.shifat100.datecalc"
     },
     "Calculator": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Calculator/app.json",
@@ -28,21 +29,24 @@
       "meta_sha256": "b7183332abc39253c2fc24f8946949f81641ebe09dfb81bc31ffd121dcb0edc5",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/OmniDict/main.js",
       "app_sha256": "440197b800266b107c56ead252c2cc152399d2ba6a02d5e51472344d33f12c1e",
-      "api": 1
+      "api": 2,
+      "packageName": "com.shifat100.omnidict"
     },
     "Scientific Calc": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Scientific-calculator/app.json",
       "meta_sha256": "b2ce2ba1582038e0b74e4fc0433418c1caef16c859f34d4860e9c2f6784385ed",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Scientific-calculator/main.js",
       "app_sha256": "fd099944ce33e54986e6ac0aaa608da881fe09d5ed765411e2859799c87450d8",
-      "api": 2
+      "api": 2,
+      "packageName": "com.shifat100.scicalc"
     },
     "Stopwatch": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Stopwatch/app.json",
       "meta_sha256": "c11f5d36048d3fd2930a725ff921816accb404d56ddbe147a82a702fb7e1ae2d",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Stopwatch/main.js",
       "app_sha256": "c0fa435540b491ea89ec19bc5068ff0982dd5fb40f1bc348173e5f2a9e779d5f",
-      "api": 1
+      "api": 2,
+      "packageName": "com.shifat100.stopwatch"
     },
     "Advanced File Manager": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/advanced_file_manager/app.json",
@@ -92,12 +96,20 @@
       "packageName": "com.kryonos.paint"
     },
     "System Info": {
-      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/sysinfo/app.json",
-      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/sysinfo/main.js",
-      "meta_sha256": "d34951b1e4ceff0e00d1e5346e3534c2671a78573c2a59f4116b4349e7cd00b2",
-      "app_sha256": "4b793bd015412c117eb0ff27a9cf4b00648c065f39f9dd7f1064b3f046130168",
-      "api": 1,
-      "packageName": "com.kryonos.systeminfo"
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/system_info_pro/app.json",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/system_info_pro/main.js",
+      "meta_sha256": "d93278585d508abadb1b335535ed7cb78eb6231171e5a92c3aeb96468574be0c",
+      "app_sha256": "343bb6c1bef892c0e003667efd07c9708b8b9408dd07c31c452f27c80774c78c",
+      "api": 2,
+      "packageName": "com.shifat100.systeminfo"
+    },
+    "TextPad": {
+      "packageName": "com.shifat100.textpad",
+      "api": 2,
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/textpad/app.json",
+      "meta_sha256": "c21c452e24ae1e15b54290b681ae7efeb5883f2a26510c9460abee27a92eb0e5",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/textpad/main.js",
+      "app_sha256": "b4238c48965cfbcf191bc09cc5a7296de1098ca9bebd9c0c73fea55e70813591"
     },
     "Thermal Monitoring": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/thermals/app.json",
