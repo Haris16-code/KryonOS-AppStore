@@ -9,5 +9,5 @@
   "description": "Hardware diagnostics, CPU, RAM, Storage, and Network telemetry monitor.",
   "main": "main.js",
   "allowCompanionLaunch": true,
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/main/categories/utilities/system_info_pro/app.json"
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/system_info_pro/app.json"
 }
