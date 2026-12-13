@@ -1,0 +1,80 @@
+name: Extract ZIP to Repo
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_file:
+        description: 'ZIP ফাইলের নাম (রুট ফোল্ডারে থাকা, যেমন: data.zip)। খালি রাখলে রুটের সব .zip এক্সট্রাক্ট হবে।'
+        required: false
+        type: string
+      target_dir:
+        description: 'কোন ফোল্ডারে এক্সট্রাক্ট হবে (রুট ফোল্ডারের জন্য "." রাখুন)'
+        required: false
+        default: '.'
+        type: string
+      delete_zip:
+        description: 'এক্সট্রাক্ট করার পর মূল ZIP ফাইলটি কি ডিলিট করবেন?'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  extract-zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Extract ZIP file(s)
+        env:
+          ZIP_FILE: ${{ inputs.zip_file }}
+          TARGET_DIR: ${{ inputs.target_dir }}
+          DELETE_ZIP: ${{ inputs.delete_zip }}
+        run: |
+          set -e
+          shopt -s nullglob
+
+          TARGET="${TARGET_DIR:-.}"
+          mkdir -p "$TARGET"
+
+          extract_one() {
+            local file="$1"
+            echo "Extracting '$file' into '$TARGET'..."
+            unzip -o -d "$TARGET" "$file" -x ".git/*" "*/.git/*" "__MACOSX/*" "*/__MACOSX/*"
+            if [ "$DELETE_ZIP" = "true" ]; then
+              echo "Deleting '$file'..."
+              rm -f "$file"
+            fi
+          }
+
+          if [ -n "$ZIP_FILE" ]; then
+            if [ ! -f "$ZIP_FILE" ]; then
+              echo "Error: '$ZIP_FILE' ফাইলটি রুট ফোল্ডারে পাওয়া যায়নি!"
+              exit 1
+            fi
+            extract_one "$ZIP_FILE"
+          else
+            zips=( *.zip )
+            if [ ${#zips[@]} -eq 0 ]; then
+              echo "Error: রুট ফোল্ডারে কোনো .zip ফাইল পাওয়া যায়নি!"
+              exit 1
+            fi
+            for f in "${zips[@]}"; do
+              extract_one "$f"
+            done
+          fi
+
+      - name: Commit and Push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --staged --quiet; then
+            echo "কমিট করার মতো কোনো নতুন পরিবর্তন পাওয়া যায়নি।"
+          else
+            git commit -m "Extract ZIP contents via manual workflow"
+            git push
+          fi
