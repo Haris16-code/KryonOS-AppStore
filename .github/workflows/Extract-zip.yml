@@ -1,0 +1,80 @@
+name: Extract ZIP to Repo
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_file:
+        description: 'ZIP file name in root (e.g., data.zip). Leave empty to extract all .zip files in root.'
+        required: false
+        type: string
+      target_dir:
+        description: 'Target folder to extract into (keep "." for repository root)'
+        required: false
+        default: '.'
+        type: string
+      delete_zip:
+        description: 'Delete the original ZIP file(s) after extraction?'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  extract-zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Extract ZIP file(s)
+        env:
+          ZIP_FILE: ${{ inputs.zip_file }}
+          TARGET_DIR: ${{ inputs.target_dir }}
+          DELETE_ZIP: ${{ inputs.delete_zip }}
+        run: |
+          set -e
+          shopt -s nullglob
+
+          TARGET="${TARGET_DIR:-.}"
+          mkdir -p "$TARGET"
+
+          extract_one() {
+            local file="$1"
+            echo "Extracting '$file' into '$TARGET'..."
+            unzip -o -d "$TARGET" "$file" -x ".git/*" "*/.git/*" "__MACOSX/*" "*/__MACOSX/*"
+            if [ "$DELETE_ZIP" = "true" ]; then
+              echo "Deleting '$file'..."
+              rm -f "$file"
+            fi
+          }
+
+          if [ -n "$ZIP_FILE" ]; then
+            if [ ! -f "$ZIP_FILE" ]; then
+              echo "Error: '$ZIP_FILE' not found in repository root!"
+              exit 1
+            fi
+            extract_one "$ZIP_FILE"
+          else
+            zips=( *.zip )
+            if [ ${#zips[@]} -eq 0 ]; then
+              echo "Error: No .zip files found in repository root!"
+              exit 1
+            fi
+            for f in "${zips[@]}"; do
+              extract_one "$f"
+            done
+          fi
+
+      - name: Commit and Push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --staged --quiet; then
+            echo "No new changes to commit."
+          else
+            git commit -m "Extract ZIP contents via manual workflow"
+            git push
+          fi

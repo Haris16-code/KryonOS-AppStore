@@ -1,0 +1,13 @@
+{
+  "name": "Omni Calendar",
+  "packageName": "com.shifat100.omnicalendar",
+  "version": "1.0.0",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Omni_Calender/app.json",
+  "author": "shifat100",
+  "description": "Combined Bangla, Arabic Hijri, English Gregorian & Shokabdo calendar with year/month navigation, holidays, and 4-way converter.",
+  "type": "Utility",
+  "category": "Utility",
+  "api": 3,
+  "main": "main.js",
+  "changelog": "Unified 4-calendar dashboard (English, Bangla, Arabic Hijri, Saka), full month/year navigation, holidays, and 4-way date converter."
+}
