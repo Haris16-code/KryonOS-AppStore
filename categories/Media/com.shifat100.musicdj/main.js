@@ -1,7 +1,7 @@
 /* ============================================================================
    MusicDJ for KryonOS (ES5 / Duktape)
    Supports 240x320 Portrait & 320x240 Landscape (LilyGo T-Deck Plus)
-   Inputs: Touch (Tap + Swipe + Scrollbar), Trackball, Physical Keyboard
+   Inputs: Touch (Tap + Swipe + Icon Scrollbar), Trackball, Physical Keyboard
 ============================================================================ */
 
 var SW = System.screenWidth();
@@ -190,12 +190,16 @@ var state = {
     nextStepAt: 0,
     subTick: 0,
     nextSubAt: 0,
+    usingSynthThisStep: false,
+    stepSampleList: [],
+    stepSampleIdx: 0,
+    stepSliceMs: 0,
     bpm: 80,
     format: 1,
     songName: "Default Groove",
     editName: "",
     data: cloneData(TEMPLATES[0].data),
-    audioMode: "auto", // "auto" (MP3/WAV if found, else inbuilt tunes) or "synth"
+    audioMode: "auto", // "auto" (cycle all active MP3s, else synth), "synth", "focus"
     sampleCount: 0,
     sampleMap: {},
     silenceSample: null,
@@ -448,35 +452,30 @@ function loadSelectedImport() {
    AUDIO ENGINE: SAMPLES + SILENCE.MP3 + INBUILT MUSICAL TUNES
 ============================================================================ */
 
-// Inbuilt 8-step patterns per category/variation so every point sounds musical!
-// Drums: 0=rest, 1=kick(72Hz), 2=snare(210Hz), 3=hat(680Hz), 4=tom(130Hz)
 var DRUM_PATTERNS = [
-    [1,0,3,0,2,0,3,0], // Classic 4/4
-    [1,3,1,3,2,3,1,2], // Dance drive
-    [1,0,1,3,2,0,4,3], // Hip-hop groove
-    [1,3,2,3,1,1,2,4], // Electro sync
-    [1,4,2,3,1,4,2,2]  // Break fill
+    [1,0,3,0,2,0,3,0],
+    [1,3,1,3,2,3,1,2],
+    [1,0,1,3,2,0,4,3],
+    [1,3,2,3,1,1,2,4],
+    [1,4,2,3,1,4,2,2]
 ];
 
-// Bass progressions (Hz) across 8 eighth-notes
 var BASS_RIFFS = [
-    [65,65,98,65,78,98,87,98],       // Minor groove
-    [65,131,65,131,87,175,98,196],   // Octave pump
-    [73,73,110,73,98,98,147,110],    // Funky D
-    [82,82,123,82,98,123,110,98],    // Uplifting E
-    [65,0,98,87,78,0,98,117]         // Chill bounce
+    [65,65,98,65,78,98,87,98],
+    [65,131,65,131,87,175,98,196],
+    [73,73,110,73,98,98,147,110],
+    [82,82,123,82,98,123,110,98],
+    [65,0,98,87,78,0,98,117]
 ];
 
-// Chord arpeggios (Hz)
 var CHORD_ARPS = [
-    [262,311,392,523,392,311,262,392], // Cm
-    [262,330,392,523,440,392,330,392], // C / Am
-    [294,349,440,587,440,349,294,440], // Dm
-    [349,440,523,698,523,440,349,523], // F
-    [392,494,587,784,587,494,392,587]  // G
+    [262,311,392,523,392,311,262,392],
+    [262,330,392,523,440,392,330,392],
+    [294,349,440,587,440,349,294,440],
+    [349,440,523,698,523,440,349,523],
+    [392,494,587,784,587,494,392,587]
 ];
 
-// Accent lead melodies (Hz, 0=rest)
 var ACCENT_LEADS = [
     [523,0,622,587,523,0,784,0],
     [659,784,880,784,659,0,523,587],
@@ -581,24 +580,16 @@ function getInbuiltNote(track, point, slot) {
 
 function playSynthSlot(step, slot) {
     if (!spk || !spk.playTone) return;
-    var drm = state.data[0][step] || 0;
-    var bas = state.data[1][step] || 0;
-    var chd = state.data[2][step] || 0;
-    var acc = state.data[3][step] || 0;
-
-    // Interleave active tracks across the 8 eighth-note slots for a full tune
     var active = [];
-    if (acc > 0) active.push(3);
-    if (chd > 0) active.push(2);
-    if (bas > 0) active.push(1);
-    if (drm > 0) active.push(0);
+    for (var t = TRACK_COUNT - 1; t >= 0; t--) {
+        if ((state.data[t][step] || 0) > 0) active.push(t);
+    }
     if (active.length === 0) return;
 
     var chosenTrack = active[slot % active.length];
     var pt = state.data[chosenTrack][step];
     var note = getInbuiltNote(chosenTrack, pt, slot);
 
-    // If chosen track has a rest on this slot, try another active track
     if (!note) {
         for (var i = 0; i < active.length; i++) {
             var tr = active[i];
@@ -622,14 +613,13 @@ function previewPoint(track, point) {
     if (!spk) return;
 
     var key = track + "_" + point;
-    if (state.audioMode === "auto" && state.sampleMap[key]) {
+    if (state.audioMode !== "synth" && state.sampleMap[key]) {
         try {
             spk.play(state.sampleMap[key]);
             return;
         } catch (e) {}
     }
 
-    // Inbuilt 4-note tune preview (non-blocking via queue)
     for (var i = 0; i < 4; i++) {
         var n = getInbuiltNote(track, point, i);
         state.previewQueue.push(n || { f: 0, d: 80 });
@@ -669,6 +659,8 @@ function stopPlayback() {
     state.playing = false;
     state.currentStep = 0;
     state.subTick = 0;
+    state.stepSampleList = [];
+    state.usingSynthThisStep = false;
     stopAudio();
     state.dirty = true;
 }
@@ -679,46 +671,62 @@ function triggerCurrentStepAudio() {
     var now = nowMs();
     state.nextStepAt = now + stepMs;
     state.subTick = 0;
-    state.nextSubAt = now + Math.floor(stepMs / 8);
+    state.stepSampleList = [];
+    state.stepSampleIdx = 0;
+    state.usingSynthThisStep = false;
+
+    var activeTracks = [];
+    var sampleTracks = [];
+    for (var t = 0; t < TRACK_COUNT; t++) {
+        var pt = state.data[t][step] || 0;
+        if (pt > 0) {
+            activeTracks.push(t);
+            var sp = state.sampleMap[t + "_" + pt];
+            if (sp) sampleTracks.push(sp);
+        }
+    }
 
     // Empty step -> play data/silence.mp3
-    var hasAny = (state.data[0][step] > 0 || state.data[1][step] > 0 ||
-                  state.data[2][step] > 0 || state.data[3][step] > 0);
-    if (!hasAny) {
+    if (activeTracks.length === 0) {
         playSilenceSample();
         state.nextSubAt = state.nextStepAt + 1000;
         return;
     }
 
-    // Try MP3/WAV sample if available and in auto mode
-    var samplePath = null;
-    if (state.audioMode === "auto" && spk) {
+    // Focus Mode: play only cursorTrack (or first available) MP3 for the full bar
+    if (state.audioMode === "focus" && spk) {
         var pCur = state.data[state.cursorTrack][step] || 0;
-        if (pCur > 0 && state.sampleMap[state.cursorTrack + "_" + pCur]) {
-            samplePath = state.sampleMap[state.cursorTrack + "_" + pCur];
-        } else {
-            var order = [0, 2, 1, 3];
-            for (var i = 0; i < order.length; i++) {
-                var tr = order[i];
-                var pt = state.data[tr][step] || 0;
-                if (pt > 0 && state.sampleMap[tr + "_" + pt]) {
-                    samplePath = state.sampleMap[tr + "_" + pt];
-                    break;
-                }
-            }
+        var focusPath = (pCur > 0 && state.sampleMap[state.cursorTrack + "_" + pCur])
+                        ? state.sampleMap[state.cursorTrack + "_" + pCur]
+                        : (sampleTracks.length > 0 ? sampleTracks[0] : null);
+        if (focusPath) {
+            try {
+                stopAudio();
+                spk.play(focusPath);
+                state.nextSubAt = state.nextStepAt + 1000;
+                return;
+            } catch (e) {}
         }
     }
 
-    if (samplePath) {
+    // Auto Mode with MP3s: cycle through ALL active tracks' MP3s within the bar!
+    if (state.audioMode === "auto" && spk && sampleTracks.length > 0) {
+        state.stepSampleList = sampleTracks;
+        state.stepSampleIdx = 0;
+        state.stepSliceMs = Math.floor(stepMs / sampleTracks.length);
         try {
             stopAudio();
-            spk.play(samplePath);
-            state.nextSubAt = state.nextStepAt + 1000;
+            spk.play(sampleTracks[0]);
+            state.nextSubAt = (sampleTracks.length > 1)
+                ? (now + state.stepSliceMs)
+                : (state.nextStepAt + 1000);
             return;
         } catch (e) {}
     }
 
-    // Fallback to inbuilt 8-slot musical tune
+    // Inbuilt 8-slot 4-track musical tune fallback
+    state.usingSynthThisStep = true;
+    state.nextSubAt = now + Math.floor(stepMs / 8);
     playSynthSlot(step, 0);
 }
 
@@ -726,11 +734,24 @@ function updatePlayback() {
     if (!state.playing) return;
     var now = nowMs();
 
-    if (now >= state.nextSubAt && state.subTick < 7) {
-        state.subTick++;
-        var stepMs = Math.floor((60 / (state.bpm || BASE_BPM)) * 4000);
-        state.nextSubAt = now + Math.floor(stepMs / 8);
-        playSynthSlot(state.currentStep, state.subTick);
+    if (state.usingSynthThisStep) {
+        if (now >= state.nextSubAt && state.subTick < 7) {
+            state.subTick++;
+            var stepMs = Math.floor((60 / (state.bpm || BASE_BPM)) * 4000);
+            state.nextSubAt = now + Math.floor(stepMs / 8);
+            playSynthSlot(state.currentStep, state.subTick);
+        }
+    } else if (state.stepSampleList.length > 1 && now >= state.nextSubAt) {
+        state.stepSampleIdx++;
+        if (state.stepSampleIdx < state.stepSampleList.length) {
+            try {
+                stopAudio();
+                spk.play(state.stepSampleList[state.stepSampleIdx]);
+            } catch (e) {}
+            state.nextSubAt = now + state.stepSliceMs;
+        } else {
+            state.nextSubAt = state.nextStepAt + 1000;
+        }
     }
 
     if (now >= state.nextStepAt) {
@@ -747,7 +768,7 @@ function updatePlayback() {
 }
 
 /* ============================================================================
-   GRAPHICS PRIMITIVES (SLICE-AWARE)
+   GRAPHICS PRIMITIVES & VECTOR ICONS (SLICE-AWARE)
 ============================================================================ */
 
 function gFillRect(x, y, w, h, color) {
@@ -772,6 +793,32 @@ function gDrawString(str, x, y, font, fg, bg) {
     if (y + 28 <= sliceY || y >= sliceY + activeSliceH) return;
     System.setTextColor(fg, bg);
     System.drawString(String(str), x, y - sliceY, font);
+}
+
+// Crisp filled Up Triangle Icon ▲
+function drawUpArrowIcon(cx, cy, color) {
+    for (var i = 0; i < 6; i++) {
+        gFillRect(cx - i, cy - 3 + i, (i * 2) + 1, 1, color);
+    }
+}
+
+// Crisp filled Down Triangle Icon ▼
+function drawDownArrowIcon(cx, cy, color) {
+    for (var i = 0; i < 6; i++) {
+        var halfW = 5 - i;
+        gFillRect(cx - halfW, cy - 2 + i, (halfW * 2) + 1, 1, color);
+    }
+}
+
+// Play ▶ and Stop ■ Icons for Transport
+function drawPlayIcon(cx, cy, color) {
+    for (var i = 0; i < 5; i++) {
+        gFillRect(cx - 2 + i, cy - 4 + i, 1, 9 - (i * 2), color);
+    }
+}
+
+function drawStopIcon(cx, cy, color) {
+    gFillRect(cx - 4, cy - 4, 8, 8, color);
 }
 
 function drawChrome(title, leftLabel, rightLabel) {
@@ -864,18 +911,19 @@ function drawListScreen(title, items, selectedIdx, scrollIdx, leftKey, rightKey,
         }
     }
 
-    // Touch Scrollbar & ▲ / ▼ Buttons
+    // Touch Scrollbar with Vector ▲ / ▼ Icons
     if (hasScroll) {
         var sbX = SW - 28;
         var sbW = 24;
         var btnH = 26;
         var trackY = topY + btnH + 2;
         var trackH = availH - (btnH * 2) - 4;
+        var cx = sbX + Math.floor(sbW / 2);
 
-        // Up Button
+        // Up Arrow Icon Button
         gFillRect(sbX, topY, sbW, btnH, C_PANEL);
-        gDrawRect(sbX, topY, sbW, btnH, C_ORANGE);
-        gDrawString("^", sbX + 8, topY + 5, 2, C_ORANGE, C_PANEL);
+        gDrawRoundRect(sbX, topY, sbW, btnH, 3, C_ORANGE);
+        drawUpArrowIcon(cx, topY + Math.floor(btnH / 2), C_ORANGE);
 
         // Track & Thumb
         if (trackH > 10) {
@@ -884,14 +932,14 @@ function drawListScreen(title, items, selectedIdx, scrollIdx, leftKey, rightKey,
             var thumbH = Math.max(14, Math.floor((trackH * visible) / items.length));
             var maxScroll = Math.max(1, items.length - visible);
             var thumbY = trackY + Math.floor(((trackH - thumbH) * scrollIdx) / maxScroll);
-            gFillRect(sbX + 3, thumbY, sbW - 6, thumbH, C_ORANGE);
+            gFillRect(sbX + 4, thumbY, sbW - 8, thumbH, C_ORANGE);
         }
 
-        // Down Button
+        // Down Arrow Icon Button
         var dnY = topY + availH - btnH;
         gFillRect(sbX, dnY, sbW, btnH, C_PANEL);
-        gDrawRect(sbX, dnY, sbW, btnH, C_ORANGE);
-        gDrawString("v", sbX + 8, dnY + 5, 2, C_ORANGE, C_PANEL);
+        gDrawRoundRect(sbX, dnY, sbW, btnH, 3, C_ORANGE);
+        drawDownArrowIcon(cx, dnY + Math.floor(btnH / 2), C_ORANGE);
     }
 }
 
@@ -1004,16 +1052,26 @@ function drawComposerScreen() {
         }
     }
 
-    // Transport Bar
+    // Transport Bar with Icons: [▶/■] [■ RST] [BPM-] [BPM+]
     var btnW = Math.floor((SW - 20) / 4);
-    var labels = [state.playing ? "STOP" : "PLAY", "RST", "BPM-", "BPM+"];
     for (var b = 0; b < 4; b++) {
         var bx = 4 + b * (btnW + 4);
         var bBg = (b === 0 && state.playing) ? C_ORANGE_DK : C_PANEL;
+        var bBorder = (b === 0 && state.playing) ? C_ORANGE : C_BORDER;
         gFillRect(bx, L.transY, btnW, L.transH, bBg);
-        gDrawRoundRect(bx, L.transY, btnW, L.transH, 3, C_BORDER);
-        var lLen = labels[b].length * 6;
-        gDrawString(labels[b], bx + Math.floor((btnW - lLen) / 2), L.transY + 9, 1, C_TEXT, bBg);
+        gDrawRoundRect(bx, L.transY, btnW, L.transH, 3, bBorder);
+
+        var midX = bx + Math.floor(btnW / 2);
+        var midY = L.transY + Math.floor(L.transH / 2);
+        if (b === 0) {
+            if (state.playing) drawStopIcon(midX, midY, C_WHITE);
+            else drawPlayIcon(midX, midY, C_ORANGE);
+        } else if (b === 1) {
+            drawStopIcon(midX, midY, C_TEXT);
+        } else {
+            var lbl = (b === 2) ? "BPM-" : "BPM+";
+            gDrawString(lbl, bx + Math.floor((btnW - (lbl.length * 6)) / 2), L.transY + 9, 1, C_TEXT, bBg);
+        }
     }
 }
 
@@ -1097,20 +1155,18 @@ function drawHelpScreen() {
     drawChrome("Help", "", "Back");
     var y = HEADER_H + 8;
     var lines = [
-        "Touch: Swipe lists, Tap ^/v arrows",
+        "Touch: Swipe lists, Tap arrow icons",
         "Point List: 1st tap=Preview, 2nd=OK",
         "Trackball: Roll=Move, Click=Select",
         "Keys: 2/8/4/6=Move, 5/Enter=Select",
         "1=Play/Stop  #=Reset  3/9=BPM -/+",
         "*=Options  Esc/Backspace=Back",
-        "Samples: data/0..3/1..32.mp3|.wav",
-        "Inbuilt synth tunes play if no MP3",
-        "Loaded MP3/WAV: " + state.sampleCount + "/128",
-        "Silence MP3: " + (state.silenceSample ? "OK" : "None")
+        "Audio Mode: " + state.audioMode,
+        "MP3/WAV: " + state.sampleCount + "/128  Silence: " + (state.silenceSample ? "OK" : "None")
     ];
     for (var i = 0; i < lines.length; i++) {
-        if (y + (i * 17) < SH - SOFTKEY_H - 12) {
-            gDrawString(lines[i], 8, y + (i * 17), 1, (i >= 8) ? C_ORANGE : C_TEXT, C_BG);
+        if (y + (i * 18) < SH - SOFTKEY_H - 12) {
+            gDrawString(lines[i], 8, y + (i * 18), 1, (i >= 6) ? C_ORANGE : C_TEXT, C_BG);
         }
     }
 }
@@ -1315,7 +1371,9 @@ function handleOptionSelect() {
     } else if (state.menuIndex === 8) {
         state.screen = "tempo";
     } else if (state.menuIndex === 9) {
-        state.audioMode = (state.audioMode === "auto") ? "synth" : "auto";
+        if (state.audioMode === "auto") state.audioMode = "synth";
+        else if (state.audioMode === "synth") state.audioMode = "focus";
+        else state.audioMode = "auto";
         showToast("Audio: " + state.audioMode);
         state.screen = "composer";
     }
@@ -1458,7 +1516,7 @@ function doBack() {
 }
 
 /* ============================================================================
-   INPUT POLLING (TOUCH TAP + SWIPE SCROLL + SCROLLBAR, TRACKBALL, KEYBOARD)
+   INPUT POLLING (TOUCH TAP + SWIPE + ICON SCROLLBAR, TRACKBALL, KEYBOARD)
 ============================================================================ */
 
 var touchActive = false;
@@ -1474,7 +1532,6 @@ var tbAccY = 0;
 var wasTbClick = false;
 
 function handleTap(x, y) {
-    // Softkeys bar
     if (y >= SH - SOFTKEY_H) {
         if (x < SW / 2) doLeftSoft();
         else doBack();
@@ -1527,7 +1584,7 @@ function handleTap(x, y) {
         return;
     }
 
-    // List screens (with Scrollbar ▲/▼ + Item Tap)
+    // List screens (with Scrollbar Icons + Item Tap)
     var meta = getListScreenMeta();
     if (meta) {
         var topY = HEADER_H + 2;
@@ -1587,14 +1644,12 @@ function handleTap(x, y) {
     if (state.screen === "composer") {
         var L = getComposerLayout();
 
-        // Info bar BPM tap
         if (y >= L.infoY && y < L.infoY + L.infoH && x > SW - 70) {
             state.screen = "tempo";
             state.dirty = true;
             return;
         }
 
-        // Transport bar
         if (y >= L.transY && y <= L.transY + L.transH) {
             var btnW = Math.floor((SW - 20) / 4);
             var b = Math.floor((x - 4) / (btnW + 4));
@@ -1610,7 +1665,6 @@ function handleTap(x, y) {
             return;
         }
 
-        // Step numbers header tap -> move column cursor
         if (y >= L.gridY && y < L.gridY + L.numH && x >= L.labelW + 2) {
             var colH = Math.floor((x - L.labelW - 2) / L.colW);
             var target = state.scrollStep + colH;
@@ -1621,7 +1675,6 @@ function handleTap(x, y) {
             return;
         }
 
-        // Grid cells tap
         var gridTop = L.gridY + L.numH + 2;
         if (y >= gridTop && y < L.transY) {
             var tr = Math.floor((y - gridTop) / (L.rowH + 1));
@@ -1684,7 +1737,6 @@ function handleKeyInput(rawKey) {
 }
 
 function pollInputs() {
-    // 1. Touch input (Swipe to Scroll + Release to Tap)
     var t = System.getTouch();
     if (t && t.touched) {
         if (!touchActive) {
@@ -1745,7 +1797,6 @@ function pollInputs() {
         }
     }
 
-    // 2. Trackball input (LilyGo T-Deck Plus)
     if (tb) {
         try {
             if (tb.getDelta) {
@@ -1767,7 +1818,6 @@ function pollInputs() {
         } catch (e) {}
     }
 
-    // 3. Physical Keyboard input
     if (kb) {
         try {
             var avail = kb.isAvailable ? kb.isAvailable() : true;
