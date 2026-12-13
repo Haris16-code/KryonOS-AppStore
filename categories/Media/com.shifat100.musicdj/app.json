@@ -1,0 +1,17 @@
+{
+  "name": "MusicDJ",
+  "packageName": "com.shifat100.musicdj",
+  "version": "1.0.0",
+  "author": "shifat100",
+  "description": "4-track step sequencer inspired by Sony Ericsson MusicDJ with .mdj import/export and sample/synth playback.",
+  "type": "App",
+  "category": "Media",
+  "api": 3,
+  "main": "main.js",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Media/com.shifat100.musicdj/app.json",
+  "changelog": "Initial KryonOS port",
+  "fileAssociations": [
+    ".mdj"
+  ],
+  "allowCompanionLaunch": true
+}

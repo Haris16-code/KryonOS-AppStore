@@ -1,0 +1,15 @@
+{
+  "name": "Sun Compass",
+  "packageName": "com.shifat100.suncompass",
+  "version": "1.0.0",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/utilities/Sun Compass/app.json",
+  "author": "shifat100",
+  "description": "Compass using North bearing, Sun azimuth, GPS, and 92-country offline database.",
+  "type": "App",
+  "category": "Utility",
+  "api": 3,
+  "main": "main.js",
+  "changelog": "Initial Release",
+  "fileAssociations": [],
+  "allowCompanionLaunch": true
+}

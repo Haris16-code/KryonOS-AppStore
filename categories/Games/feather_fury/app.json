@@ -1,0 +1,13 @@
+{
+  "name": "Feather Fury",
+  "packageName": "com.shifat100.featherfury",
+  "version": "2.0.0",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/feather_fury/app.json",
+  "author": "shifat100",
+  "description": "Infinite Angry Birds game with 2D & 3D modes, enemy fort intro pan, progressive difficulty, and saved progress.",
+  "type": "Game",
+  "category": "Games",
+  "api": 3,
+  "main": "main.js",
+  "changelog": "Added infinite procedural levels, FS progress saving, enemy fort intro camera pan, upgraded graphics, and 2D/3D mode toggle."
+}
