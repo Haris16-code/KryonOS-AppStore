@@ -8,6 +8,14 @@
       "api": 1,
       "packageName": "com.kryonos.2dendlessrunner"
     },
+    "Royal Battle Chess": {
+      "packageName": "com.shifat100.royalchess",
+      "api": 3,
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/battle-chess/app.json",
+      "meta_sha256": "583df266f6a9de76a99cf66d3616f217fd49205697cff5aa2e0dde35fb49329d",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/battle-chess/main.js",
+      "app_sha256": "ffdb7a05ae8fc08eaedfd9fdb9f26d06eb9f24c75fcc60279bb3c276df128f54"
+    },
     "Bubble Pop": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/bubble-pop/app.json",
       "meta_sha256": "c85c93496b2fb636ca503f5ea26adc07ee82784266a3ec259219b1b46f82e470",
@@ -40,6 +48,14 @@
       "api": 2,
       "packageName": "com.shifat100.crossyroad"
     },
+    "Feather Fury": {
+      "packageName": "com.shifat100.featherfury",
+      "api": 3,
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/feather_fury/app.json",
+      "meta_sha256": "47a642ce083cae7c1c10784640d789db15ef99309dc8edceb6b7478ba5f26b13",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/feather_fury/main.js",
+      "app_sha256": "d4f67c78145c358144f8869eac9e424ebcee3949768e9eb3be581106a722d036"
+    },
     "Flappy Bird": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/flappy-bird/app.json",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/flappy-bird/main.js",
@@ -47,6 +63,14 @@
       "app_sha256": "04df73805a7f6241e0e7757409b4c771e07e2bb8c99f35653a5e7daa3f6a38ad",
       "api": 2,
       "packageName": "com.kryonos.flappybird"
+    },
+    "Hill Car Racing": {
+      "packageName": "com.shifat100.hillcarracing",
+      "api": 3,
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/hill-car-racing/app.json",
+      "meta_sha256": "2a90f5e8a3cd7c791365a45274d9082e15824394823a20dfde1c07c85ae4c39c",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/hill-car-racing/main.js",
+      "app_sha256": "f132c7cbabe0b429d64be597f6c51281e6da552f0ee3efc32bd15583e42b677b"
     },
     "Oggy: Roach Rush": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/oggy-roach-rush/app.json",
@@ -79,6 +103,14 @@
       "app_sha256": "2544f317bce72419d0bf1e372b406b3c0ff677c10c5b46395b492b8b0c7dd809",
       "api": 2,
       "packageName": "com.shifat100.penaltystrike"
+    },
+    "Rubik's Master": {
+      "packageName": "com.shifat100.rubiksmaster",
+      "api": 3,
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/rubik_master/app.json",
+      "meta_sha256": "906e8f7529276b016284099944acc9906525d293597f693196cb0dab8f5e570e",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/rubik_master/main.js",
+      "app_sha256": "3a7e21d72330f5488d4b647b3d550f6f8acda6934c73f52503f1e3bf1014ef59"
     },
     "Sector-9 FPS": {
       "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Games/sector9/app.json",

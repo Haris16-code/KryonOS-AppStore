@@ -15,6 +15,14 @@
       "meta_sha256": "5b482d2a811913ce879dcc88cbf8afb32d26a22b4cd89abbe2b7658407339d32",
       "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Media/com.kryonos.musicplayer/main.js",
       "app_sha256": "3f53274f7ad32c7bf00689aa23af1519280c47049c54ecee6e8cb23cb60411b9"
+    },
+    "MusicDJ": {
+      "packageName": "com.shifat100.musicdj",
+      "api": 3,
+      "meta": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Media/com.shifat100.musicdj/app.json",
+      "meta_sha256": "513ce64a3478b470febe43789cc91b300e7d700fb4ce38bb06d6898b8099a096",
+      "app": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/categories/Media/com.shifat100.musicdj/main.js",
+      "app_sha256": "d6cae62c3c189000196ddb65a26aa1a44980ca2311c041d4464ef58d1eac2cac"
     }
   }
 }
