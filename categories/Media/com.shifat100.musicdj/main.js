@@ -1,7 +1,9 @@
 /* ============================================================================
    MusicDJ for KryonOS (ES5 / Duktape)
-   Supports 240x320 Portrait & 320x240 Landscape (LilyGo T-Deck Plus)
-   Inputs: Touch (Tap + Swipe + Icon Scrollbar), Trackball, Physical Keyboard
+   Compliant with https://kryonos.harislab.tech/docs/app-development
+   - Fixes LittleFS "data/" scan so MP3, WAV & silence.mp3 load reliably
+   - WAV files (or Synth) -> Mixes all 4 tracks simultaneously into rendered.wav
+   - MP3-only -> Plays MP3 tracks cleanly + Option to Render 4-Track Synth WAV
 ============================================================================ */
 
 var SW = System.screenWidth();
@@ -151,7 +153,8 @@ var MAIN_MENU = [
 ];
 
 var OPTIONS_MENU = [
-    "Play / Stop",
+    "Render 4-Track WAV",
+    "Play MP3 Tracks",
     "Save song",
     "Templates",
     "Export .mdj",
@@ -159,8 +162,7 @@ var OPTIONS_MENU = [
     "Song information",
     "Clear current track",
     "Clear song",
-    "Tempo",
-    "Audio mode"
+    "Tempo"
 ];
 
 var KB_ROWS = [
@@ -169,6 +171,14 @@ var KB_ROWS = [
     ["a","s","d","f","g","h","j","k","l","<"],
     ["z","x","c","v","b","n","m"," ","_","OK"]
 ];
+
+// Precomputed 256-entry Sine Lookup Table (-127..127)
+var SIN_LUT = [];
+(function() {
+    for (var i = 0; i < 256; i++) {
+        SIN_LUT[i] = Math.round(Math.sin((i * 2 * Math.PI) / 256) * 127);
+    }
+})();
 
 // App State
 var state = {
@@ -190,19 +200,26 @@ var state = {
     nextStepAt: 0,
     subTick: 0,
     nextSubAt: 0,
-    usingSynthThisStep: false,
-    stepSampleList: [],
-    stepSampleIdx: 0,
+    stepMp3List: [],
+    stepMp3Idx: 0,
     stepSliceMs: 0,
+    usingSynthLive: false,
     bpm: 80,
     format: 1,
     songName: "Default Groove",
     editName: "",
     data: cloneData(TEMPLATES[0].data),
-    audioMode: "auto", // "auto" (cycle all active MP3s, else synth), "synth", "focus"
-    sampleCount: 0,
-    sampleMap: {},
+    wavCount: 0,
+    mp3Count: 0,
+    wavMap: {},
+    mp3Map: {},
     silenceSample: null,
+    renderedPath: null,
+    renderedMode: "4-Track Mix",
+    renderedDurationMs: 0,
+    playerPlaying: false,
+    playerStartAt: 0,
+    playerElapsedMs: 0,
     previewQueue: [],
     previewNextAt: 0,
     importFiles: [],
@@ -225,6 +242,12 @@ function initSprite() {
         useSprite = System.createSprite(SW, SLICE_H) ? true : false;
     } catch (e) {
         useSprite = false;
+    }
+}
+
+function flushKeyboard() {
+    if (kb && kb.clear) {
+        try { kb.clear(); } catch (e) {}
     }
 }
 
@@ -296,6 +319,14 @@ function sanitizeFilename(name) {
     return String(name || "musicdj").replace(/[\\\/:*?"<>|\s]/g, "_");
 }
 
+function formatTimeMs(ms) {
+    if (!ms || ms < 0) ms = 0;
+    var sec = Math.floor(ms / 1000);
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return (m < 10 ? "0" + m : m) + ":" + (s < 10 ? "0" + s : s);
+}
+
 function showToast(msg) {
     state.toastText = String(msg);
     state.toastUntil = nowMs() + 1800;
@@ -303,6 +334,7 @@ function showToast(msg) {
 }
 
 function showDialog(title, msg, returnScreen) {
+    flushKeyboard();
     state.dialogTitle = title;
     state.dialogMsg = msg;
     state.dialogReturn = returnScreen || state.screen;
@@ -344,10 +376,7 @@ function applySongData(song) {
 
 function saveLocalSong() {
     try {
-        if (typeof FS === "undefined") {
-            showToast("FS unavailable");
-            return;
-        }
+        if (typeof FS === "undefined") { showToast("FS unavailable"); return; }
         FS.writeTextFile(getSavePath(), buildSongJson());
         showToast("Saved: " + state.songName);
     } catch (e) {
@@ -374,17 +403,10 @@ function loadLocalSong() {
 
 function exportMDJ() {
     try {
-        if (typeof FS === "undefined") {
-            showToast("FS unavailable");
-            return;
-        }
+        if (typeof FS === "undefined") { showToast("FS unavailable"); return; }
         var dir = "exports";
-        if (FS.isSDMounted && FS.isSDMounted()) {
-            dir = "/sd/MusicDJ";
-        }
-        if (FS.mkdir && !FS.exists(dir)) {
-            FS.mkdir(dir);
-        }
+        if (FS.isSDMounted && FS.isSDMounted()) dir = "/sd/MusicDJ";
+        if (FS.mkdir && !FS.exists(dir)) FS.mkdir(dir);
         var path = dir + "/" + sanitizeFilename(state.songName) + ".mdj";
         FS.writeTextFile(path, buildSongJson());
         showDialog("Exported .mdj", "Saved to:\n" + path, "composer");
@@ -449,7 +471,7 @@ function loadSelectedImport() {
 }
 
 /* ============================================================================
-   AUDIO ENGINE: SAMPLES + SILENCE.MP3 + INBUILT MUSICAL TUNES
+   AUDIO SCAN & PREVIEW (FIXED FOR LITTLEFS & SD)
 ============================================================================ */
 
 var DRUM_PATTERNS = [
@@ -468,12 +490,12 @@ var BASS_RIFFS = [
     [65,0,98,87,78,0,98,117]
 ];
 
-var CHORD_ARPS = [
-    [262,311,392,523,392,311,262,392],
-    [262,330,392,523,440,392,330,392],
-    [294,349,440,587,440,349,294,440],
-    [349,440,523,698,523,440,349,523],
-    [392,494,587,784,587,494,392,587]
+var CHORD_TRIADS = [
+    [262,311,392],
+    [262,330,392],
+    [294,349,440],
+    [349,440,523],
+    [392,494,587]
 ];
 
 var ACCENT_LEADS = [
@@ -485,49 +507,49 @@ var ACCENT_LEADS = [
 ];
 
 function scanSampleLibrary() {
-    state.sampleMap = {};
-    state.sampleCount = 0;
+    state.wavMap = {};
+    state.mp3Map = {};
+    state.wavCount = 0;
+    state.mp3Count = 0;
     state.silenceSample = null;
     if (typeof FS === "undefined") return;
 
+    // Always include "data" directly (FS.exists("data") can be false on LittleFS for directories)
     var bases = ["data"];
-    if (FS.isSDMounted && FS.isSDMounted()) {
-        bases.push("/sd/MusicDJ/data");
-    }
+    try {
+        if (FS.isSDMounted && FS.isSDMounted()) {
+            if (FS.exists("/sd/MusicDJ/data/0/1.mp3") || FS.exists("/sd/MusicDJ/data/0/1.wav") ||
+                FS.exists("/sd/MusicDJ/data/silence.mp3") || FS.exists("/sd/MusicDJ/data")) {
+                bases.push("/sd/MusicDJ/data");
+            }
+        }
+    } catch (eSD) {}
 
     for (var sIdx = 0; sIdx < bases.length; sIdx++) {
         var silMp3 = bases[sIdx] + "/silence.mp3";
-        if (FS.exists(silMp3)) {
-            state.silenceSample = silMp3;
-            break;
-        }
+        if (FS.exists(silMp3)) { state.silenceSample = silMp3; break; }
         var silWav = bases[sIdx] + "/silence.wav";
-        if (FS.exists(silWav)) {
-            state.silenceSample = silWav;
-            break;
-        }
+        if (FS.exists(silWav)) { state.silenceSample = silWav; break; }
     }
 
     for (var t = 0; t < TRACK_COUNT; t++) {
         for (var p = 1; p <= MAX_SOUND_POINTS; p++) {
             var key = t + "_" + p;
             for (var b = 0; b < bases.length; b++) {
-                var mp3Path = bases[b] + "/" + t + "/" + p + ".mp3";
-                if (FS.exists(mp3Path)) {
-                    state.sampleMap[key] = mp3Path;
-                    state.sampleCount++;
-                    break;
-                }
                 var wavPath = bases[b] + "/" + t + "/" + p + ".wav";
-                if (FS.exists(wavPath)) {
-                    state.sampleMap[key] = wavPath;
-                    state.sampleCount++;
-                    break;
+                if (!state.wavMap[key] && FS.exists(wavPath)) {
+                    state.wavMap[key] = wavPath;
+                    state.wavCount++;
+                }
+                var mp3Path = bases[b] + "/" + t + "/" + p + ".mp3";
+                if (!state.mp3Map[key] && FS.exists(mp3Path)) {
+                    state.mp3Map[key] = mp3Path;
+                    state.mp3Count++;
                 }
             }
         }
         drawSplashProgress(Math.floor(((t + 1) / TRACK_COUNT) * 100));
-        System.delay(10);
+        System.delay(8);
     }
 }
 
@@ -539,68 +561,50 @@ function stopAudio() {
     } catch (e) {}
 }
 
+function playToneSafe(freq, dur) {
+    if (!spk || !spk.playTone || freq <= 0) return;
+    try { spk.playTone(freq, dur, 80); } catch (e) {}
+}
+
+function playFileSafe(path) {
+    if (!spk || !path) return;
+    if (spk.play) { spk.play(path); return; }
+    if (path.indexOf(".wav") !== -1 && spk.playWav) { spk.playWav(path); return; }
+    if (path.indexOf(".mp3") !== -1 && spk.playMp3) { spk.playMp3(path); return; }
+}
+
 function playSilenceSample() {
     state.previewQueue = [];
     stopAudio();
     if (spk && state.silenceSample) {
-        try { spk.play(state.silenceSample); } catch (e) {}
+        try { playFileSafe(state.silenceSample); } catch (e) {}
     }
 }
 
-function getInbuiltNote(track, point, slot) {
+function getPreviewNote(track, point, slot) {
     if (!point || point <= 0) return null;
     var idx = (point - 1) % 5;
     var s = slot % 8;
-
     if (track === 0) {
-        var hit = DRUM_PATTERNS[idx][s];
-        if (hit === 1) return { f: 72 + ((point % 3) * 8), d: 70 };
-        if (hit === 2) return { f: 210 + ((point % 4) * 15), d: 55 };
-        if (hit === 3) return { f: 680 + ((point % 3) * 60), d: 28 };
-        if (hit === 4) return { f: 135 + ((point % 3) * 15), d: 65 };
+        var h = DRUM_PATTERNS[idx][s];
+        if (h === 1) return { f: 75, d: 70 };
+        if (h === 2) return { f: 215, d: 55 };
+        if (h === 3) return { f: 700, d: 28 };
+        if (h === 4) return { f: 135, d: 65 };
         return null;
     }
     if (track === 1) {
         var bf = BASS_RIFFS[idx][s];
-        if (!bf) return null;
-        return { f: Math.floor(bf * (1 + ((point % 3) * 0.06))), d: 115 };
+        return bf ? { f: bf, d: 115 } : null;
     }
     if (track === 2) {
-        var cf = CHORD_ARPS[idx][s];
-        if (!cf) return null;
-        return { f: cf, d: 105 };
+        return { f: CHORD_TRIADS[idx][s % 3], d: 105 };
     }
     if (track === 3) {
         var af = ACCENT_LEADS[idx][s];
-        if (!af) return null;
-        return { f: af, d: 110 };
+        return af ? { f: af, d: 110 } : null;
     }
     return null;
-}
-
-function playSynthSlot(step, slot) {
-    if (!spk || !spk.playTone) return;
-    var active = [];
-    for (var t = TRACK_COUNT - 1; t >= 0; t--) {
-        if ((state.data[t][step] || 0) > 0) active.push(t);
-    }
-    if (active.length === 0) return;
-
-    var chosenTrack = active[slot % active.length];
-    var pt = state.data[chosenTrack][step];
-    var note = getInbuiltNote(chosenTrack, pt, slot);
-
-    if (!note) {
-        for (var i = 0; i < active.length; i++) {
-            var tr = active[i];
-            note = getInbuiltNote(tr, state.data[tr][step], slot);
-            if (note) break;
-        }
-    }
-
-    if (note && note.f > 0) {
-        try { spk.playTone(note.f, note.d); } catch (e) {}
-    }
 }
 
 function previewPoint(track, point) {
@@ -613,140 +617,535 @@ function previewPoint(track, point) {
     if (!spk) return;
 
     var key = track + "_" + point;
-    if (state.audioMode !== "synth" && state.sampleMap[key]) {
-        try {
-            spk.play(state.sampleMap[key]);
-            return;
-        } catch (e) {}
+    var sample = state.mp3Map[key] || state.wavMap[key];
+    if (sample) {
+        try { playFileSafe(sample); return; } catch (e) {}
     }
 
     for (var i = 0; i < 4; i++) {
-        var n = getInbuiltNote(track, point, i);
+        var n = getPreviewNote(track, point, i);
         state.previewQueue.push(n || { f: 0, d: 80 });
     }
     state.previewNextAt = nowMs();
 }
 
 function updatePreviewTune() {
-    if (state.previewQueue.length === 0 || state.playing) return;
+    if (state.previewQueue.length === 0 || state.playing || state.screen === "player") return;
     var now = nowMs();
     if (now >= state.previewNextAt) {
         var note = state.previewQueue.shift();
         state.previewNextAt = now + 135;
-        if (note && note.f > 0 && spk && spk.playTone) {
-            try { spk.playTone(note.f, note.d); } catch (e) {}
-        }
+        if (note && note.f > 0) playToneSafe(note.f, note.d);
     }
 }
 
-function startPlayback() {
+/* ============================================================================
+   SMART PLAY HANDLER
+   - If .wav samples exist OR no MP3s exist -> Renders 4-Track simultaneous WAV
+   - If ONLY .mp3 samples exist -> Plays MP3 tracks across each bar (since ESP32
+     JS cannot decode MP3 to PCM for software mixing; convert to WAV to mix all 4!)
+============================================================================ */
+
+function handlePlayAction() {
+    var lastStep = getLastOccupiedStep();
+    if (lastStep === -1) {
+        playSilenceSample();
+        showToast("Track is empty");
+        return;
+    }
+    if (state.wavCount > 0 || state.mp3Count === 0) {
+        renderAndPlaySong();
+    } else {
+        startMp3OrLivePlayback();
+    }
+}
+
+/* ============================================================================
+   4-TRACK OFFLINE WAV MIXER & RENDERER
+============================================================================ */
+
+function readU16LE(buf, off) {
+    return buf[off] | (buf[off + 1] << 8);
+}
+
+function readU32LE(buf, off) {
+    return (buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16) | (buf[off + 3] << 24)) >>> 0;
+}
+
+function writeU16LE(buf, off, v) {
+    buf[off] = v & 0xFF;
+    buf[off + 1] = (v >> 8) & 0xFF;
+}
+
+function writeU32LE(buf, off, v) {
+    buf[off] = v & 0xFF;
+    buf[off + 1] = (v >> 8) & 0xFF;
+    buf[off + 2] = (v >> 16) & 0xFF;
+    buf[off + 3] = (v >> 24) & 0xFF;
+}
+
+function loadWavSampleResampled(path, targetRate) {
+    try {
+        if (typeof FS === "undefined" || !FS.readBinary) return null;
+        var st = FS.stat ? FS.stat(path) : null;
+        if (st && st.size > 260000) return null;
+        var raw = FS.readBinary(path);
+        if (!raw || raw.length < 44) return null;
+
+        if (raw[0] !== 0x52 || raw[1] !== 0x49 || raw[8] !== 0x57 || raw[9] !== 0x41) return null;
+
+        var pos = 12;
+        var audioFmt = 1;
+        var channels = 1;
+        var inRate = 22050;
+        var bits = 16;
+        var dataOffset = -1;
+        var dataSize = 0;
+
+        while (pos + 8 <= raw.length) {
+            var c0 = raw[pos], c1 = raw[pos + 1], c2 = raw[pos + 2], c3 = raw[pos + 3];
+            var chunkSize = readU32LE(raw, pos + 4);
+            if (c0 === 0x66 && c1 === 0x6D && c2 === 0x74 && c3 === 0x20) {
+                audioFmt = readU16LE(raw, pos + 8);
+                channels = readU16LE(raw, pos + 10);
+                inRate = readU32LE(raw, pos + 12);
+                bits = readU16LE(raw, pos + 22);
+            } else if (c0 === 0x64 && c1 === 0x61 && c2 === 0x74 && c3 === 0x61) {
+                dataOffset = pos + 8;
+                dataSize = Math.min(chunkSize, raw.length - dataOffset);
+                break;
+            }
+            pos += 8 + chunkSize + (chunkSize & 1);
+        }
+
+        if (audioFmt !== 1 || dataOffset < 0 || dataSize <= 0) return null;
+
+        var bytesPerSample = (bits === 8) ? 1 : 2;
+        var frameSize = channels * bytesPerSample;
+        var inFrames = Math.floor(dataSize / frameSize);
+        if (inFrames <= 0) return null;
+
+        var outFrames = Math.floor((inFrames * targetRate) / inRate);
+        var out = new Int16Array(outFrames);
+        var ratio = inFrames / outFrames;
+
+        for (var i = 0; i < outFrames; i++) {
+            var srcIdx = Math.floor(i * ratio);
+            var bytePos = dataOffset + (srcIdx * frameSize);
+            var s = 0;
+            if (bits === 16) {
+                s = raw[bytePos] | (raw[bytePos + 1] << 8);
+                if (s >= 32768) s -= 65536;
+            } else {
+                s = (raw[bytePos] - 128) << 8;
+            }
+            out[i] = s;
+        }
+        return out;
+    } catch (e) {
+        return null;
+    }
+}
+
+function drawRenderProgress(pct, label) {
+    if (useSprite) {
+        for (var s = 0; s < NUM_SLICES; s++) {
+            sliceY = s * SLICE_H;
+            activeSliceH = Math.min(SLICE_H, SH - sliceY);
+            System.bindSprite(true);
+            System.fillScreen(C_BG);
+            drawChrome("Rendering...", "", "");
+            var cy = Math.floor(SH / 2);
+            var barW = Math.min(SW - 40, 220);
+            var bx = Math.floor((SW - barW) / 2);
+            gDrawString(state.songName, bx, cy - 36, 2, C_WHITE, C_BG);
+            gDrawString(label, bx, cy - 16, 1, C_MUTED, C_BG);
+            gDrawRect(bx, cy + 2, barW, 14, C_BORDER);
+            var fw = Math.floor(((barW - 4) * pct) / 100);
+            if (fw > 0) gFillRect(bx + 2, cy + 4, fw, 10, C_ORANGE);
+            gDrawString(pct + "%", Math.floor(SW / 2) - 12, cy + 22, 2, C_ORANGE, C_BG);
+            System.bindSprite(false);
+            System.pushSprite(0, sliceY);
+        }
+    } else {
+        System.fillScreen(C_BG);
+        System.setTextColor(C_ORANGE, C_BG);
+        System.drawString("Rendering " + pct + "%", 40, Math.floor(SH / 2), 2);
+    }
+}
+
+function renderAndPlaySong() {
+    var lastStep = getLastOccupiedStep();
+    if (lastStep === -1) {
+        playSilenceSample();
+        showToast("Track is empty");
+        return;
+    }
+
+    stopAudio();
+    state.previewQueue = [];
+    state.playing = false;
+
+    if (typeof FS === "undefined" || !FS.writeBinary) {
+        startMp3OrLivePlayback();
+        return;
+    }
+
+    var totalSteps = lastStep + 1;
+    var effectiveBpm = state.bpm || BASE_BPM;
+    var stepSec = (60 / effectiveBpm) * 4;
+    var totalSec = totalSteps * stepSec;
+
+    var sr = (totalSec <= 30) ? 11025 : 8000;
+    var stepSamples = Math.floor(stepSec * sr);
+    var totalSamples = totalSteps * stepSamples;
+    var wavBytes = 44 + (totalSamples * 2);
+
+    var outBuf = null;
+    try {
+        drawRenderProgress(2, "Allocating " + Math.round(wavBytes / 1024) + " KB...");
+        System.delay(5);
+        outBuf = new Uint8Array(wavBytes);
+    } catch (e1) {
+        try {
+            sr = 8000;
+            stepSamples = Math.floor(stepSec * sr);
+            totalSamples = totalSteps * stepSamples;
+            wavBytes = 44 + (totalSamples * 2);
+            outBuf = new Uint8Array(wavBytes);
+        } catch (e2) {
+            outBuf = null;
+        }
+    }
+
+    if (!outBuf) {
+        showToast("Low RAM: Live Mode");
+        startMp3OrLivePlayback();
+        return;
+    }
+
+    outBuf[0] = 0x52; outBuf[1] = 0x49; outBuf[2] = 0x46; outBuf[3] = 0x46;
+    writeU32LE(outBuf, 4, 36 + (totalSamples * 2));
+    outBuf[8] = 0x57; outBuf[9] = 0x41; outBuf[10] = 0x56; outBuf[11] = 0x45;
+    outBuf[12] = 0x66; outBuf[13] = 0x6D; outBuf[14] = 0x74; outBuf[15] = 0x20;
+    writeU32LE(outBuf, 16, 16);
+    writeU16LE(outBuf, 20, 1);
+    writeU16LE(outBuf, 22, 1);
+    writeU32LE(outBuf, 24, sr);
+    writeU32LE(outBuf, 28, sr * 2);
+    writeU16LE(outBuf, 32, 2);
+    writeU16LE(outBuf, 34, 16);
+    outBuf[36] = 0x64; outBuf[37] = 0x61; outBuf[38] = 0x74; outBuf[39] = 0x61;
+    writeU32LE(outBuf, 40, totalSamples * 2);
+
+    var wavCache = {};
+    var usedWavSamples = false;
+    var usedSynthMix = false;
+
+    var freqScale = 65536 / sr;
+    var slotSamples = Math.floor(stepSamples / 8);
+    var rng = 1234567;
+
+    for (var step = 0; step < totalSteps; step++) {
+        var pct = Math.floor(((step + 1) / totalSteps) * 90);
+        drawRenderProgress(pct, "Mixing step " + (step + 1) + "/" + totalSteps);
+        System.delay(4);
+
+        var drm = state.data[0][step] || 0;
+        var bas = state.data[1][step] || 0;
+        var chd = state.data[2][step] || 0;
+        var acc = state.data[3][step] || 0;
+
+        var stepWav = [null, null, null, null];
+        for (var tr = 0; tr < TRACK_COUNT; tr++) {
+            var pt = state.data[tr][step] || 0;
+            if (pt > 0) {
+                var k = tr + "_" + pt;
+                if (state.wavMap[k]) {
+                    if (wavCache[k] === undefined) {
+                        wavCache[k] = loadWavSampleResampled(state.wavMap[k], sr);
+                    }
+                    if (wavCache[k]) {
+                        stepWav[tr] = wavCache[k];
+                        usedWavSamples = true;
+                    }
+                }
+            }
+        }
+
+        var needDrmSynth = (drm > 0 && !stepWav[0]);
+        var needBasSynth = (bas > 0 && !stepWav[1]);
+        var needChdSynth = (chd > 0 && !stepWav[2]);
+        var needAccSynth = (acc > 0 && !stepWav[3]);
+        if (needDrmSynth || needBasSynth || needChdSynth || needAccSynth) usedSynthMix = true;
+
+        var dIdx = (drm - 1) % 5;
+        var bIdx = (bas - 1) % 5;
+        var cIdx = (chd - 1) % 5;
+        var aIdx = (acc - 1) % 5;
+
+        var pKick = 0, pBass = 0, pCh1 = 0, pCh2 = 0, pCh3 = 0, pAcc = 0;
+        var cTriad = needChdSynth ? CHORD_TRIADS[cIdx] : null;
+        var cInc1 = cTriad ? Math.floor(cTriad[0] * freqScale) : 0;
+        var cInc2 = cTriad ? Math.floor(cTriad[1] * freqScale) : 0;
+        var cInc3 = cTriad ? Math.floor(cTriad[2] * freqScale) : 0;
+
+        var baseSample = step * stepSamples;
+
+        for (var n = 0; n < stepSamples; n++) {
+            var mix = 0;
+
+            for (var wt = 0; wt < TRACK_COUNT; wt++) {
+                var wb = stepWav[wt];
+                if (wb) {
+                    if (wt < 3) mix += wb[n % wb.length] >> 2;
+                    else if (n < wb.length) mix += wb[n] >> 2;
+                }
+            }
+
+            var slot = Math.floor(n / slotSamples);
+            if (slot > 7) slot = 7;
+            var slotPos = n - (slot * slotSamples);
+
+            if (needDrmSynth) {
+                var hit = DRUM_PATTERNS[dIdx][slot];
+                if (hit === 1 && slotPos < 1000) {
+                    var kFreq = 135 - Math.floor((slotPos * 85) / 1000);
+                    pKick = (pKick + Math.floor(kFreq * freqScale)) & 0xFFFF;
+                    mix += Math.floor((SIN_LUT[pKick >> 8] * (1000 - slotPos) * 75) / 127000);
+                } else if (hit === 2 && slotPos < 700) {
+                    rng = (rng * 1664525 + 1013904223) | 0;
+                    mix += Math.floor((((rng >> 24) & 0xFF) - 128) * (700 - slotPos) * 45 / 89600);
+                } else if (hit === 3 && slotPos < 250) {
+                    rng = (rng * 1664525 + 1013904223) | 0;
+                    mix += Math.floor((((rng >> 24) & 0xFF) - 128) * (250 - slotPos) * 25 / 32000);
+                } else if (hit === 4 && slotPos < 800) {
+                    pKick = (pKick + Math.floor(130 * freqScale)) & 0xFFFF;
+                    mix += Math.floor((SIN_LUT[pKick >> 8] * (800 - slotPos) * 55) / 101600);
+                }
+            }
+
+            if (needBasSynth) {
+                var bf = BASS_RIFFS[bIdx][slot];
+                if (bf > 0) {
+                    pBass = (pBass + Math.floor(bf * freqScale)) & 0xFFFF;
+                    var bWave = (pBass < 32768) ? ((pBass >> 7) - 128) : (127 - ((pBass - 32768) >> 7));
+                    var bEnv = (slotPos > slotSamples - 200) ? Math.max(0, slotSamples - slotPos) / 200 : 1;
+                    mix += Math.floor(bWave * 48 * bEnv);
+                }
+            }
+
+            if (needChdSynth) {
+                pCh1 = (pCh1 + cInc1) & 0xFFFF;
+                pCh2 = (pCh2 + cInc2) & 0xFFFF;
+                pCh3 = (pCh3 + cInc3) & 0xFFFF;
+                mix += Math.floor((SIN_LUT[pCh1 >> 8] + SIN_LUT[pCh2 >> 8] + SIN_LUT[pCh3 >> 8]) * 16);
+            }
+
+            if (needAccSynth) {
+                var af = ACCENT_LEADS[aIdx][slot];
+                if (af > 0) {
+                    pAcc = (pAcc + Math.floor(af * freqScale)) & 0xFFFF;
+                    var aEnv = (slotPos > slotSamples - 250) ? Math.max(0, slotSamples - slotPos) / 250 : 1;
+                    mix += Math.floor(SIN_LUT[pAcc >> 8] * 38 * aEnv);
+                }
+            }
+
+            if (mix > 32767) mix = 32767;
+            else if (mix < -32768) mix = -32768;
+
+            var byteOff = 44 + ((baseSample + n) * 2);
+            outBuf[byteOff] = mix & 0xFF;
+            outBuf[byteOff + 1] = (mix >> 8) & 0xFF;
+        }
+    }
+
+    wavCache = null;
+
+    drawRenderProgress(95, "Saving WAV audio...");
+    System.delay(5);
+
+    var outPath = "rendered.wav";
+    var saved = false;
+    try {
+        FS.writeBinary(outPath, outBuf);
+        saved = true;
+    } catch (eSave1) {
+        if (FS.isSDMounted && FS.isSDMounted()) {
+            try {
+                if (FS.mkdir && !FS.exists("/sd/MusicDJ")) FS.mkdir("/sd/MusicDJ");
+                outPath = "/sd/MusicDJ/rendered.wav";
+                FS.writeBinary(outPath, outBuf);
+                saved = true;
+            } catch (eSave2) {}
+        }
+    }
+    outBuf = null;
+
+    if (!saved) {
+        showToast("Storage full: Live Mode");
+        startMp3OrLivePlayback();
+        return;
+    }
+
+    drawRenderProgress(100, "Done!");
+    System.delay(80);
+
+    state.renderedPath = outPath;
+    state.renderedDurationMs = Math.floor(totalSec * 1000);
+    state.renderedMode = (usedWavSamples && usedSynthMix) ? "WAV + Synth Mix" :
+                         (usedWavSamples ? "4-Track WAV Mix" : "4-Track Synth Mix");
+    openRenderedPlayer();
+}
+
+function openRenderedPlayer() {
+    flushKeyboard();
+    state.screen = "player";
+    state.playerElapsedMs = 0;
+    startPlayerAudio();
+    state.dirty = true;
+}
+
+function startPlayerAudio() {
+    stopAudio();
+    if (spk && state.renderedPath) {
+        try {
+            playFileSafe(state.renderedPath);
+            state.playerPlaying = true;
+            state.playerStartAt = nowMs();
+            state.playerElapsedMs = 0;
+        } catch (e) {
+            state.playerPlaying = false;
+            showToast("Play error");
+        }
+    }
+    state.dirty = true;
+}
+
+function stopPlayerAudio() {
+    stopAudio();
+    state.playerPlaying = false;
+    state.playerElapsedMs = 0;
+    state.dirty = true;
+}
+
+function updateRenderedPlayer() {
+    if (state.screen !== "player" || !state.playerPlaying) return;
+    var elapsed = nowMs() - state.playerStartAt;
+    if (elapsed >= state.renderedDurationMs) {
+        state.playerPlaying = false;
+        state.playerElapsedMs = 0;
+        stopAudio();
+        state.dirty = true;
+    } else if (Math.floor(elapsed / 250) !== Math.floor(state.playerElapsedMs / 250)) {
+        state.playerElapsedMs = elapsed;
+        state.dirty = true;
+    }
+}
+
+/* ============================================================================
+   LIVE MP3 / SYNTH SEQUENCER PLAYBACK
+============================================================================ */
+
+function startMp3OrLivePlayback() {
     var last = getLastOccupiedStep();
     if (last === -1) {
         playSilenceSample();
         showToast("Track is empty");
         return;
     }
-    state.previewQueue = [];
     stopAudio();
+    state.previewQueue = [];
     state.playing = true;
     state.currentStep = 0;
     state.subTick = 0;
-    triggerCurrentStepAudio();
+    triggerLiveStep();
     state.dirty = true;
 }
 
-function stopPlayback() {
+function stopLivePlayback() {
     state.playing = false;
     state.currentStep = 0;
     state.subTick = 0;
-    state.stepSampleList = [];
-    state.usingSynthThisStep = false;
+    state.stepMp3List = [];
+    state.usingSynthLive = false;
     stopAudio();
     state.dirty = true;
 }
 
-function triggerCurrentStepAudio() {
+function triggerLiveStep() {
     var step = state.currentStep;
     var stepMs = Math.floor((60 / (state.bpm || BASE_BPM)) * 4000);
     var now = nowMs();
     state.nextStepAt = now + stepMs;
     state.subTick = 0;
-    state.stepSampleList = [];
-    state.stepSampleIdx = 0;
-    state.usingSynthThisStep = false;
+    state.stepMp3List = [];
+    state.stepMp3Idx = 0;
+    state.usingSynthLive = false;
 
-    var activeTracks = [];
-    var sampleTracks = [];
+    var activeCount = 0;
+    var mp3List = [];
     for (var t = 0; t < TRACK_COUNT; t++) {
         var pt = state.data[t][step] || 0;
         if (pt > 0) {
-            activeTracks.push(t);
-            var sp = state.sampleMap[t + "_" + pt];
-            if (sp) sampleTracks.push(sp);
+            activeCount++;
+            var k = t + "_" + pt;
+            var file = state.mp3Map[k] || state.wavMap[k];
+            if (file) mp3List.push(file);
         }
     }
 
-    // Empty step -> play data/silence.mp3
-    if (activeTracks.length === 0) {
+    if (activeCount === 0) {
         playSilenceSample();
         state.nextSubAt = state.nextStepAt + 1000;
         return;
     }
 
-    // Focus Mode: play only cursorTrack (or first available) MP3 for the full bar
-    if (state.audioMode === "focus" && spk) {
-        var pCur = state.data[state.cursorTrack][step] || 0;
-        var focusPath = (pCur > 0 && state.sampleMap[state.cursorTrack + "_" + pCur])
-                        ? state.sampleMap[state.cursorTrack + "_" + pCur]
-                        : (sampleTracks.length > 0 ? sampleTracks[0] : null);
-        if (focusPath) {
-            try {
-                stopAudio();
-                spk.play(focusPath);
-                state.nextSubAt = state.nextStepAt + 1000;
-                return;
-            } catch (e) {}
-        }
-    }
-
-    // Auto Mode with MP3s: cycle through ALL active tracks' MP3s within the bar!
-    if (state.audioMode === "auto" && spk && sampleTracks.length > 0) {
-        state.stepSampleList = sampleTracks;
-        state.stepSampleIdx = 0;
-        state.stepSliceMs = Math.floor(stepMs / sampleTracks.length);
+    if (spk && mp3List.length > 0) {
+        state.stepMp3List = mp3List;
+        state.stepMp3Idx = 0;
+        state.stepSliceMs = Math.floor(stepMs / mp3List.length);
         try {
             stopAudio();
-            spk.play(sampleTracks[0]);
-            state.nextSubAt = (sampleTracks.length > 1)
-                ? (now + state.stepSliceMs)
-                : (state.nextStepAt + 1000);
+            playFileSafe(mp3List[0]);
+            state.nextSubAt = (mp3List.length > 1) ? (now + state.stepSliceMs) : (state.nextStepAt + 1000);
             return;
         } catch (e) {}
     }
 
-    // Inbuilt 8-slot 4-track musical tune fallback
-    state.usingSynthThisStep = true;
+    state.usingSynthLive = true;
     state.nextSubAt = now + Math.floor(stepMs / 8);
-    playSynthSlot(step, 0);
+    playLiveSlot(step, 0);
 }
 
-function updatePlayback() {
+function playLiveSlot(step, slot) {
+    var active = [];
+    for (var t = TRACK_COUNT - 1; t >= 0; t--) {
+        if ((state.data[t][step] || 0) > 0) active.push(t);
+    }
+    if (active.length === 0) return;
+    var tr = active[slot % active.length];
+    var note = getPreviewNote(tr, state.data[tr][step], slot);
+    if (note && note.f > 0) playToneSafe(note.f, note.d);
+}
+
+function updateLivePlayback() {
     if (!state.playing) return;
     var now = nowMs();
 
-    if (state.usingSynthThisStep) {
+    if (state.usingSynthLive) {
         if (now >= state.nextSubAt && state.subTick < 7) {
             state.subTick++;
             var stepMs = Math.floor((60 / (state.bpm || BASE_BPM)) * 4000);
             state.nextSubAt = now + Math.floor(stepMs / 8);
-            playSynthSlot(state.currentStep, state.subTick);
+            playLiveSlot(state.currentStep, state.subTick);
         }
-    } else if (state.stepSampleList.length > 1 && now >= state.nextSubAt) {
-        state.stepSampleIdx++;
-        if (state.stepSampleIdx < state.stepSampleList.length) {
+    } else if (state.stepMp3List.length > 1 && now >= state.nextSubAt) {
+        state.stepMp3Idx++;
+        if (state.stepMp3Idx < state.stepMp3List.length) {
             try {
                 stopAudio();
-                spk.play(state.stepSampleList[state.stepSampleIdx]);
+                playFileSafe(state.stepMp3List[state.stepMp3Idx]);
             } catch (e) {}
             state.nextSubAt = now + state.stepSliceMs;
         } else {
@@ -756,13 +1155,10 @@ function updatePlayback() {
 
     if (now >= state.nextStepAt) {
         var last = getLastOccupiedStep();
-        if (last === -1 || state.currentStep >= last) {
-            stopPlayback();
-            return;
-        }
+        if (last === -1 || state.currentStep >= last) { stopLivePlayback(); return; }
         state.currentStep++;
         ensureComposerScrollVisible(state.currentStep);
-        triggerCurrentStepAudio();
+        triggerLiveStep();
         state.dirty = true;
     }
 }
@@ -789,20 +1185,23 @@ function gDrawRoundRect(x, y, w, h, r, color) {
     System.drawRoundRect(x, y - sliceY, w, h, r, color);
 }
 
+function gFillCircle(x, y, r, color) {
+    if (y + r < sliceY || y - r >= sliceY + activeSliceH) return;
+    System.fillCircle(x, y - sliceY, r, color);
+}
+
 function gDrawString(str, x, y, font, fg, bg) {
     if (y + 28 <= sliceY || y >= sliceY + activeSliceH) return;
     System.setTextColor(fg, bg);
     System.drawString(String(str), x, y - sliceY, font);
 }
 
-// Crisp filled Up Triangle Icon ▲
 function drawUpArrowIcon(cx, cy, color) {
     for (var i = 0; i < 6; i++) {
         gFillRect(cx - i, cy - 3 + i, (i * 2) + 1, 1, color);
     }
 }
 
-// Crisp filled Down Triangle Icon ▼
 function drawDownArrowIcon(cx, cy, color) {
     for (var i = 0; i < 6; i++) {
         var halfW = 5 - i;
@@ -810,7 +1209,6 @@ function drawDownArrowIcon(cx, cy, color) {
     }
 }
 
-// Play ▶ and Stop ■ Icons for Transport
 function drawPlayIcon(cx, cy, color) {
     for (var i = 0; i < 5; i++) {
         gFillRect(cx - 2 + i, cy - 4 + i, 1, 9 - (i * 2), color);
@@ -911,7 +1309,6 @@ function drawListScreen(title, items, selectedIdx, scrollIdx, leftKey, rightKey,
         }
     }
 
-    // Touch Scrollbar with Vector ▲ / ▼ Icons
     if (hasScroll) {
         var sbX = SW - 28;
         var sbW = 24;
@@ -920,12 +1317,10 @@ function drawListScreen(title, items, selectedIdx, scrollIdx, leftKey, rightKey,
         var trackH = availH - (btnH * 2) - 4;
         var cx = sbX + Math.floor(sbW / 2);
 
-        // Up Arrow Icon Button
         gFillRect(sbX, topY, sbW, btnH, C_PANEL);
         gDrawRoundRect(sbX, topY, sbW, btnH, 3, C_ORANGE);
         drawUpArrowIcon(cx, topY + Math.floor(btnH / 2), C_ORANGE);
 
-        // Track & Thumb
         if (trackH > 10) {
             gFillRect(sbX, trackY, sbW, trackH, C_CELL);
             gDrawRect(sbX, trackY, sbW, trackH, C_BORDER);
@@ -935,7 +1330,6 @@ function drawListScreen(title, items, selectedIdx, scrollIdx, leftKey, rightKey,
             gFillRect(sbX + 4, thumbY, sbW - 8, thumbH, C_ORANGE);
         }
 
-        // Down Arrow Icon Button
         var dnY = topY + availH - btnH;
         gFillRect(sbX, dnY, sbW, btnH, C_PANEL);
         gDrawRoundRect(sbX, dnY, sbW, btnH, 3, C_ORANGE);
@@ -982,7 +1376,6 @@ function drawComposerScreen() {
 
     var L = getComposerLayout();
 
-    // Info Bar
     gFillRect(0, L.infoY, SW, L.infoH, C_PANEL);
     gFillRect(0, L.infoY + L.infoH - 1, SW, 1, C_BORDER);
     var shortName = state.songName.length > 13 ? state.songName.substring(0, 13) : state.songName;
@@ -991,12 +1384,10 @@ function drawComposerScreen() {
     var bpmStr = state.bpm + "BPM";
     gDrawString(bpmStr, SW - (bpmStr.length * 6) - 6, L.infoY + 4, 1, C_BLUE, C_PANEL);
 
-    // Corner '#'
     gFillRect(2, L.gridY, L.labelW - 2, L.numH, C_PANEL);
     gDrawRect(2, L.gridY, L.labelW - 2, L.numH, C_BORDER);
     gDrawString("#", 13, L.gridY + 4, 1, C_MUTED, C_PANEL);
 
-    // Step Numbers Row
     var totalSteps = getStepCount();
     for (var c = 0; c < L.visCols; c++) {
         var sIdx = state.scrollStep + c;
@@ -1011,7 +1402,6 @@ function drawComposerScreen() {
         gDrawString(String(sIdx + 1), sx + (sIdx >= 9 ? 7 : 10), L.gridY + 4, 1, nFg, nBg);
     }
 
-    // Track Labels & Step Grid
     for (var t = 0; t < TRACK_COUNT; t++) {
         var ry = L.gridY + L.numH + 2 + (t * (L.rowH + 1));
         var activeTrack = (t === state.cursorTrack);
@@ -1052,7 +1442,6 @@ function drawComposerScreen() {
         }
     }
 
-    // Transport Bar with Icons: [▶/■] [■ RST] [BPM-] [BPM+]
     var btnW = Math.floor((SW - 20) / 4);
     for (var b = 0; b < 4; b++) {
         var bx = 4 + b * (btnW + 4);
@@ -1073,6 +1462,51 @@ function drawComposerScreen() {
             gDrawString(lbl, bx + Math.floor((btnW - (lbl.length * 6)) / 2), L.transY + 9, 1, C_TEXT, bBg);
         }
     }
+}
+
+function drawPlayerScreen() {
+    drawChrome("Now Playing", state.playerPlaying ? "Stop" : "Play", "Back");
+
+    var cx = Math.floor(SW / 2);
+    var topY = HEADER_H + 8;
+
+    var discR = (SH >= 280) ? 28 : 20;
+    var discY = topY + discR + 4;
+    gFillCircle(cx, discY, discR, C_ORANGE_BG);
+    gFillCircle(cx, discY, discR - 5, state.playerPlaying ? C_ORANGE : C_PANEL);
+    gFillCircle(cx, discY, 6, C_BG);
+
+    var infoY = discY + discR + 8;
+    gDrawString(state.songName, Math.max(8, cx - (state.songName.length * 4)), infoY, 2, C_WHITE, C_BG);
+    var sub = state.renderedMode + " | " + state.bpm + " BPM";
+    gDrawString(sub, Math.max(8, cx - (sub.length * 3)), infoY + 20, 1, C_ORANGE, C_BG);
+
+    var barY = infoY + 38;
+    var barW = SW - 32;
+    gFillRect(16, barY, barW, 10, C_PANEL);
+    gDrawRect(16, barY, barW, 10, C_BORDER);
+    if (state.renderedDurationMs > 0) {
+        var pct = Math.min(1, state.playerElapsedMs / state.renderedDurationMs);
+        var fw = Math.floor((barW - 2) * pct);
+        if (fw > 0) gFillRect(17, barY + 1, fw, 8, C_ORANGE);
+    }
+
+    var tCur = formatTimeMs(state.playerElapsedMs);
+    var tDur = formatTimeMs(state.renderedDurationMs);
+    gDrawString(tCur, 16, barY + 14, 1, C_TEXT, C_BG);
+    gDrawString(tDur, SW - 16 - (tDur.length * 6), barY + 14, 1, C_MUTED, C_BG);
+
+    var ctrlY = SH - SOFTKEY_H - 36;
+    var btnW = Math.floor((SW - 36) / 2);
+    gFillRect(12, ctrlY, btnW, 28, state.playerPlaying ? C_ORANGE_DK : C_ORANGE);
+    gDrawRoundRect(12, ctrlY, btnW, 28, 4, C_WHITE);
+    var pLbl = state.playerPlaying ? "RESTART" : "PLAY";
+    gDrawString(pLbl, 12 + Math.floor((btnW - (pLbl.length * 8)) / 2), ctrlY + 6, 2, C_BLACK, state.playerPlaying ? C_ORANGE_DK : C_ORANGE);
+
+    var sX = 24 + btnW;
+    gFillRect(sX, ctrlY, btnW, 28, C_PANEL);
+    gDrawRoundRect(sX, ctrlY, btnW, 28, 4, C_BORDER);
+    gDrawString("STOP", sX + Math.floor((btnW - 32) / 2), ctrlY + 6, 2, C_TEXT, C_PANEL);
 }
 
 function drawPointListScreen() {
@@ -1155,14 +1589,14 @@ function drawHelpScreen() {
     drawChrome("Help", "", "Back");
     var y = HEADER_H + 8;
     var lines = [
-        "Touch: Swipe lists, Tap arrow icons",
+        "WAV loops: Mixes all 4 tracks",
+        "into 1 WAV (data/0..3/*.wav).",
+        "MP3 loops: Plays MP3 per track.",
+        "Touch: Swipe lists, Tap arrows",
         "Point List: 1st tap=Preview, 2nd=OK",
-        "Trackball: Roll=Move, Click=Select",
-        "Keys: 2/8/4/6=Move, 5/Enter=Select",
-        "1=Play/Stop  #=Reset  3/9=BPM -/+",
-        "*=Options  Esc/Backspace=Back",
-        "Audio Mode: " + state.audioMode,
-        "MP3/WAV: " + state.sampleCount + "/128  Silence: " + (state.silenceSample ? "OK" : "None")
+        "Keys: 2/8/4/6=Move, 5=OK, 1=Play",
+        "WAV: " + state.wavCount + "/128  MP3: " + state.mp3Count + "/128",
+        "Silence file: " + (state.silenceSample ? "OK" : "None")
     ];
     for (var i = 0; i < lines.length; i++) {
         if (y + (i * 18) < SH - SOFTKEY_H - 12) {
@@ -1203,6 +1637,8 @@ function drawCurrentScreen() {
         drawListScreen("MusicDJ", MAIN_MENU, state.menuIndex, state.menuScroll, "Select", "Exit", null);
     } else if (state.screen === "composer") {
         drawComposerScreen();
+    } else if (state.screen === "player") {
+        drawPlayerScreen();
     } else if (state.screen === "pointList") {
         drawPointListScreen();
     } else if (state.screen === "templates") {
@@ -1229,7 +1665,7 @@ function renderFrame() {
             sliceY = s * SLICE_H;
             activeSliceH = Math.min(SLICE_H, SH - sliceY);
             System.bindSprite(true);
-            System.fillRect(0, 0, SW, activeSliceH, C_BG);
+            System.fillScreen(C_BG);
             drawCurrentScreen();
             System.bindSprite(false);
             System.pushSprite(0, sliceY);
@@ -1285,7 +1721,8 @@ function setListScrollAbsolute(targetScroll) {
 }
 
 function openPointList() {
-    stopPlayback();
+    flushKeyboard();
+    stopLivePlayback();
     ensureStepCapacity(state.cursorStep + 1);
     state.pointIndex = state.data[state.cursorTrack][state.cursorStep] || 0;
     state.pointScroll = adjustListScroll(state.pointIndex, 0, SOUND_POINTS.length, 34);
@@ -1311,8 +1748,9 @@ function changeBpm(delta) {
 }
 
 function handleMainMenuSelect() {
+    flushKeyboard();
     if (state.menuIndex === 0) {
-        stopPlayback();
+        stopLivePlayback();
         state.data = createEmptySong(INITIAL_STEPS);
         state.bpm = 80;
         state.songName = "My song";
@@ -1338,44 +1776,41 @@ function handleMainMenuSelect() {
 }
 
 function handleOptionSelect() {
+    flushKeyboard();
     if (state.menuIndex === 0) {
-        state.screen = "composer";
-        if (state.playing) stopPlayback(); else startPlayback();
+        renderAndPlaySong();
     } else if (state.menuIndex === 1) {
+        state.screen = "composer";
+        startMp3OrLivePlayback();
+    } else if (state.menuIndex === 2) {
         saveLocalSong();
         state.screen = "composer";
-    } else if (state.menuIndex === 2) {
+    } else if (state.menuIndex === 3) {
         state.templateCaller = "options";
         state.templateIndex = 0;
         state.templateScroll = 0;
         state.screen = "templates";
-    } else if (state.menuIndex === 3) {
-        exportMDJ();
     } else if (state.menuIndex === 4) {
-        openImportList("options");
+        exportMDJ();
     } else if (state.menuIndex === 5) {
+        openImportList("options");
+    } else if (state.menuIndex === 6) {
         state.editName = state.songName;
         state.screen = "songInfo";
-    } else if (state.menuIndex === 6) {
+    } else if (state.menuIndex === 7) {
         var len = getStepCount();
         for (var s = 0; s < len; s++) state.data[state.cursorTrack][s] = 0;
         state.screen = "composer";
         showToast("Track cleared");
-    } else if (state.menuIndex === 7) {
+    } else if (state.menuIndex === 8) {
         state.data = createEmptySong(INITIAL_STEPS);
         state.cursorTrack = 0;
         state.cursorStep = 0;
         state.scrollStep = 0;
         state.screen = "composer";
         showToast("Song cleared");
-    } else if (state.menuIndex === 8) {
-        state.screen = "tempo";
     } else if (state.menuIndex === 9) {
-        if (state.audioMode === "auto") state.audioMode = "synth";
-        else if (state.audioMode === "synth") state.audioMode = "focus";
-        else state.audioMode = "auto";
-        showToast("Audio: " + state.audioMode);
-        state.screen = "composer";
+        state.screen = "tempo";
     }
     state.dirty = true;
 }
@@ -1383,7 +1818,7 @@ function handleOptionSelect() {
 function applyTemplate() {
     var tpl = TEMPLATES[state.templateIndex];
     if (!tpl) return;
-    stopPlayback();
+    stopLivePlayback();
     state.data = cloneData(tpl.data);
     state.bpm = tpl.bpm;
     state.songName = tpl.name;
@@ -1460,9 +1895,7 @@ function doLeft() {
 function doRight() {
     if (state.screen === "composer") {
         state.cursorStep++;
-        if (state.cursorStep >= getStepCount()) {
-            ensureStepCapacity(state.cursorStep + 4);
-        }
+        if (state.cursorStep >= getStepCount()) ensureStepCapacity(state.cursorStep + 4);
         ensureComposerScrollVisible(state.cursorStep);
         state.dirty = true;
     } else if (state.screen === "tempo") {
@@ -1473,6 +1906,9 @@ function doRight() {
 function doSelect() {
     if (state.screen === "main") handleMainMenuSelect();
     else if (state.screen === "composer") openPointList();
+    else if (state.screen === "player") {
+        if (state.playerPlaying) stopPlayerAudio(); else startPlayerAudio();
+    }
     else if (state.screen === "pointList") confirmPointSelection();
     else if (state.screen === "templates") applyTemplate();
     else if (state.screen === "importList") loadSelectedImport();
@@ -1484,6 +1920,7 @@ function doSelect() {
 
 function doLeftSoft() {
     if (state.screen === "composer") {
+        flushKeyboard();
         state.menuIndex = 0;
         state.menuScroll = 0;
         state.screen = "options";
@@ -1494,15 +1931,19 @@ function doLeftSoft() {
 }
 
 function doBack() {
+    flushKeyboard();
     state.previewQueue = [];
     stopAudio();
     if (state.screen === "main") {
         state.running = false;
     } else if (state.screen === "composer") {
-        stopPlayback();
+        stopLivePlayback();
         state.menuIndex = 0;
         state.menuScroll = 0;
         state.screen = "main";
+    } else if (state.screen === "player") {
+        stopPlayerAudio();
+        state.screen = "composer";
     } else if (state.screen === "pointList" || state.screen === "options" || state.screen === "songInfo" || state.screen === "tempo") {
         state.screen = "composer";
     } else if (state.screen === "templates" || state.screen === "importList") {
@@ -1538,13 +1979,15 @@ function handleTap(x, y) {
         return;
     }
 
-    if (state.screen === "dialog") {
-        doSelect();
-        return;
-    }
+    if (state.screen === "dialog") { doSelect(); return; }
+    if (state.screen === "help") { doBack(); return; }
 
-    if (state.screen === "help") {
-        doBack();
+    if (state.screen === "player") {
+        var ctrlY = SH - SOFTKEY_H - 36;
+        if (y >= ctrlY && y <= ctrlY + 28) {
+            if (x < SW / 2) startPlayerAudio();
+            else stopPlayerAudio();
+        }
         return;
     }
 
@@ -1569,9 +2012,8 @@ function handleTap(x, y) {
             var c = Math.floor((x - 6) / keyW);
             if (r >= 0 && r < 4 && c >= 0 && c < 10) {
                 var ch = KB_ROWS[r][c];
-                if (ch === "OK") {
-                    saveSongName();
-                } else if (ch === "<") {
+                if (ch === "OK") saveSongName();
+                else if (ch === "<") {
                     if (state.editName.length > 0) {
                         state.editName = state.editName.substring(0, state.editName.length - 1);
                     }
@@ -1584,7 +2026,6 @@ function handleTap(x, y) {
         return;
     }
 
-    // List screens (with Scrollbar Icons + Item Tap)
     var meta = getListScreenMeta();
     if (meta) {
         var topY = HEADER_H + 2;
@@ -1640,7 +2081,6 @@ function handleTap(x, y) {
         return;
     }
 
-    // Composer screen
     if (state.screen === "composer") {
         var L = getComposerLayout();
 
@@ -1654,9 +2094,11 @@ function handleTap(x, y) {
             var btnW = Math.floor((SW - 20) / 4);
             var b = Math.floor((x - 4) / (btnW + 4));
             if (b === 0) {
-                if (state.playing) stopPlayback(); else startPlayback();
+                if (state.playing) stopLivePlayback();
+                else handlePlayAction();
             } else if (b === 1) {
-                stopPlayback();
+                stopLivePlayback();
+                stopAudio();
             } else if (b === 2) {
                 changeBpm(-5);
             } else if (b === 3) {
@@ -1697,43 +2139,52 @@ function handleTap(x, y) {
 function handleKeyInput(rawKey) {
     if (!rawKey) return;
     var k = String(rawKey);
+    var kl = k.toLowerCase();
 
     if (state.screen === "songInfo") {
-        if (k === "\n" || k === "\r" || k === "ENTER") {
+        if (k === "\n" || k === "\r" || kl === "enter" || kl === "return") {
             saveSongName();
-        } else if (k === "\b" || k === "BACKSPACE") {
+        } else if (k === "\b" || kl === "backspace") {
             if (state.editName.length > 0) {
                 state.editName = state.editName.substring(0, state.editName.length - 1);
                 state.dirty = true;
             }
-        } else if (k === "\x1b" || k === "ESC") {
+        } else if (k === "\x1b" || kl === "esc" || kl === "escape") {
             doBack();
         } else if (k.length === 1 && k.charCodeAt(0) >= 32 && k.charCodeAt(0) < 127) {
-            if (state.editName.length < 24) {
-                state.editName += k;
-                state.dirty = true;
-            }
+            if (state.editName.length < 24) { state.editName += k; state.dirty = true; }
         }
         return;
     }
 
-    var kl = k.toLowerCase();
     if (k === "2" || kl === "w" || kl === "up") doUp();
     else if (k === "8" || kl === "s" || kl === "down") doDown();
     else if (k === "4" || kl === "a" || kl === "left") doLeft();
     else if (k === "6" || kl === "d" || kl === "right") doRight();
-    else if (k === "5" || k === "\n" || k === "\r" || kl === "enter" || kl === " ") doSelect();
-    else if (k === "1") { if (state.playing) stopPlayback(); else startPlayback(); }
+    else if (k === "5" || k === "\n" || k === "\r" || kl === "enter" || kl === "return" || k === " " || kl === "space") doSelect();
+    else if (k === "1") {
+        if (state.screen === "player") {
+            if (state.playerPlaying) stopPlayerAudio(); else startPlayerAudio();
+        } else if (state.playing) {
+            stopLivePlayback();
+        } else {
+            handlePlayAction();
+        }
+    }
     else if (k === "3") changeBpm(-5);
     else if (k === "9") changeBpm(5);
     else if (k === "*" || kl === "o") {
         if (state.screen === "composer") {
+            flushKeyboard();
             state.menuIndex = 0; state.menuScroll = 0;
             state.screen = "options"; state.dirty = true;
         }
     }
-    else if (k === "#" || kl === "x") stopPlayback();
-    else if (k === "\b" || k === "\x1b" || kl === "esc" || kl === "backspace" || kl === "q") doBack();
+    else if (k === "#" || kl === "x") {
+        if (state.screen === "player") stopPlayerAudio();
+        else { stopLivePlayback(); stopAudio(); }
+    }
+    else if (k === "\b" || k === "\x1b" || kl === "esc" || kl === "escape" || kl === "backspace" || kl === "q") doBack();
 }
 
 function pollInputs() {
@@ -1824,12 +2275,13 @@ function pollInputs() {
             if (avail) {
                 if (kb.getEvent) {
                     var ev = kb.getEvent();
-                    if (ev && (ev.pressed === undefined || ev.pressed)) {
-                        handleKeyInput(ev.key || ev.char || ev.text);
+                    if (ev) {
+                        var kVal = (ev.char && ev.char.length > 0) ? ev.char : (ev.name || ev.key || "");
+                        if (kVal) handleKeyInput(kVal);
                     }
                 } else if (kb.getKey) {
                     var k = kb.getKey();
-                    if (k) handleKeyInput(k);
+                    if (k !== null && k !== "") handleKeyInput(k);
                 }
             }
         } catch (e) {}
@@ -1846,13 +2298,15 @@ scanSampleLibrary();
 drawSplashProgress(100);
 System.delay(250);
 
+flushKeyboard();
 state.screen = "main";
 state.dirty = true;
 
 while (state.running) {
     pollInputs();
     updatePreviewTune();
-    updatePlayback();
+    updateLivePlayback();
+    updateRenderedPlayer();
 
     if (state.toastUntil > 0 && nowMs() > state.toastUntil) {
         state.toastUntil = 0;
@@ -1867,8 +2321,8 @@ while (state.running) {
     System.delay(16);
 }
 
-stopPlayback();
-stopAudio();
+stopLivePlayback();
+stopPlayerAudio();
 if (useSprite && System.deleteSprite) {
     try { System.deleteSprite(); } catch (e) {}
 }
