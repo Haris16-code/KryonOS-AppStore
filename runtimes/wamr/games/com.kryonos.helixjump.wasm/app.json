@@ -6,5 +6,8 @@
   "description": "Helix Jump 3D arcade game powered by Kryon3D",
   "main": "main.wasm",
   "api_level": 4,
-  "permissions": ["storage"]
+  "permissions": [
+    "storage"
+  ],
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.helixjump.wasm/app.json"
 }

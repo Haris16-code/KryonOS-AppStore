@@ -1,0 +1,61 @@
+{
+  "apps": {
+    "GameBoy Emulator": {
+      "packageName": "com.kryonos.emulator.aot",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/emulation/com.kryonos.emulator.aot/",
+      "meta": "app.json",
+      "meta_sha256": "72b4eba371c4b967e9055da2341e5adbde0b91dff95159a5601c65fb65a4f0b8",
+      "app": "main.aot",
+      "app_sha256": "d80ef5d7aa2d7e0b76764369f6df274ad854a90284d69341c44ff6f1808313e7",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 639,
+          "sha256": "72b4eba371c4b967e9055da2341e5adbde0b91dff95159a5601c65fb65a4f0b8"
+        },
+        {
+          "path": "main.aot",
+          "size": 37548,
+          "sha256": "d80ef5d7aa2d7e0b76764369f6df274ad854a90284d69341c44ff6f1808313e7"
+        },
+        {
+          "path": "main.c",
+          "size": 30204,
+          "sha256": "57a91610bc48a69de251252587249f8f454b58a28f858653b9358ca3e72f7e84"
+        },
+        {
+          "path": "main.wasm",
+          "size": 13240,
+          "sha256": "4f6bfca52022c10f43af26dcc64940ce85b8da9d85f79f7fd19fdc6ad85d35d9"
+        }
+      ]
+    },
+    "J2ME Emulator": {
+      "packageName": "com.kryonos.j2me.emulator",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/emulation/com.kryonos.j2me.emulator/",
+      "meta": "app.json",
+      "meta_sha256": "b76b39f3a4c9fcf5ddba78ae5155d98ae9bac842643892b0633f44c39e0202b6",
+      "app": "main.wasm",
+      "app_sha256": "af9aa8d0efcae89a2d97c68d7c548018d6de84841c7753699b2daa7d7e1fb7e9",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 469,
+          "sha256": "b76b39f3a4c9fcf5ddba78ae5155d98ae9bac842643892b0633f44c39e0202b6"
+        },
+        {
+          "path": "main.c",
+          "size": 20196,
+          "sha256": "f641d242d727a91f8a02fa3d834f3fcd4e67a86e5bbb18a79055675a057e7ced"
+        },
+        {
+          "path": "main.wasm",
+          "size": 9885,
+          "sha256": "af9aa8d0efcae89a2d97c68d7c548018d6de84841c7753699b2daa7d7e1fb7e9"
+        }
+      ]
+    }
+  }
+}

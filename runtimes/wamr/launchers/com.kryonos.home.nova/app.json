@@ -1,13 +1,14 @@
 {
-    "name": "KryonHome Nova",
-    "packageName": "com.kryonos.home.nova",
-    "version": "1.0.0",
-    "author": "KryonOS Team",
-    "description": "Custom UI Home Launcher with live widgets, app drawer, info & uninstall.",
-    "type": "Launcher",
-    "role": "home_launcher",
-    "category": "Launcher",
-    "hidden_from_drawer": true,
-    "api_level": 4,
-    "main": "main.wasm"
+  "name": "KryonHome Nova",
+  "packageName": "com.kryonos.home.nova",
+  "version": "1.0.0",
+  "author": "KryonOS Team",
+  "description": "Custom UI Home Launcher with live widgets, app drawer, info & uninstall.",
+  "type": "Launcher",
+  "role": "home_launcher",
+  "category": "Launcher",
+  "hidden_from_drawer": true,
+  "api_level": 4,
+  "main": "main.wasm",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/launchers/com.kryonos.home.nova/app.json"
 }
