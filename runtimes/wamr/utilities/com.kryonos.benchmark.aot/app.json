@@ -1,11 +1,12 @@
 {
-    "name": "KryonBench 3D (AOT)",
-    "packageName": "com.kryonos.benchmark.aot",
-    "version": "1.0.0",
-    "author": "KryonOS Team",
-    "description": "WAMR Xtensa AOT (.aot) hardware benchmarking tool for FastMath FPU, 2D DMA Fill, and Kryon3D 9-cube rendering.",
-    "type": "Utility",
-    "category": "Benchmark",
-    "api_level": 4,
-    "main": "main.aot"
+  "name": "KryonBench 3D (AOT)",
+  "packageName": "com.kryonos.benchmark.aot",
+  "version": "1.0.0",
+  "author": "KryonOS Team",
+  "description": "WAMR Xtensa AOT (.aot) hardware benchmarking tool for FastMath FPU, 2D DMA Fill, and Kryon3D 9-cube rendering.",
+  "type": "Utility",
+  "category": "Benchmark",
+  "api_level": 4,
+  "main": "main.aot",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/utilities/com.kryonos.benchmark.aot/app.json"
 }
