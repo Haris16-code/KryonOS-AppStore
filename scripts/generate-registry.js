@@ -5,7 +5,7 @@ const crypto = require('crypto');
 // Repository Configuration
 const REPO_OWNER = 'Haris16-code';
 const REPO_NAME = 'KryonOS-AppStore';
-const BRANCH = 'main';
+const BRANCH = 'v4.0.0-beta';
 const BASE_RAW_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/refs/heads/${BRANCH}`;
 
 const runtimesDir = path.join(__dirname, '..', 'runtimes');
