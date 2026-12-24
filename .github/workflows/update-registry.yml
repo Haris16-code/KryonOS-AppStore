@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - 'categories/**'
+      - 'runtimes/**'
       - 'scripts/generate-registry.js'
   workflow_dispatch:
 
@@ -38,8 +38,8 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           
-          # Stage root index.json and all cleaned app.json, main.js, and category index.json files
-          git add index.json categories/
+          # Stage root index.json and all cleaned app.json, app entry files, and category index.json files
+          git add index.json runtimes/
           
           if git diff --staged --quiet; then
             echo "No changes to the registry or app files detected."

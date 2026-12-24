@@ -1,0 +1,364 @@
+{
+  "apps": {
+    "2D Endless Runner": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "3569336d9fb736cab664afc5da16921afbd4f2b30f27877dc025992a3c48c086",
+      "app_sha256": "1f9283b701345574f04c81190fb3d99180f52dd2240345bf50d392df28a3e6c5",
+      "api": 1,
+      "packageName": "com.kryonos.2dendlessrunner",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/2d-endless-runner/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 561,
+          "sha256": "3569336d9fb736cab664afc5da16921afbd4f2b30f27877dc025992a3c48c086"
+        },
+        {
+          "path": "main.js",
+          "size": 10694,
+          "sha256": "1f9283b701345574f04c81190fb3d99180f52dd2240345bf50d392df28a3e6c5"
+        }
+      ]
+    },
+    "Bubble Shooter": {
+      "meta": "app.json",
+      "meta_sha256": "1bbc2a44c46ee0b6a2a400775ec62b99c0e09dbf01e3912cb04260a8420a0fff",
+      "app": "main.js",
+      "app_sha256": "e2a964d11c032f27b8eaa92772fbd1f4ff509d025e3ff04100ae155e3af3e809",
+      "api": 2,
+      "packageName": "com.shifat100.bubbleshooter",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/bubble_shooter/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 692,
+          "sha256": "1bbc2a44c46ee0b6a2a400775ec62b99c0e09dbf01e3912cb04260a8420a0fff"
+        },
+        {
+          "path": "main.js",
+          "size": 36170,
+          "sha256": "e2a964d11c032f27b8eaa92772fbd1f4ff509d025e3ff04100ae155e3af3e809"
+        }
+      ]
+    },
+    "Bubble Pop": {
+      "meta": "app.json",
+      "meta_sha256": "12e17db657e0f6eea423da3cbecc1569092d8ea893be6b726090696c866d8fb6",
+      "app": "main.js",
+      "app_sha256": "4db75463a72a7e556dc79930c863bcae27469fd8479f14dcbd351e9c48e29f66",
+      "api": 2,
+      "packageName": "com.shifat100.bubblepop",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/bubble-pop/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 623,
+          "sha256": "12e17db657e0f6eea423da3cbecc1569092d8ea893be6b726090696c866d8fb6"
+        },
+        {
+          "path": "main.js",
+          "size": 25930,
+          "sha256": "4db75463a72a7e556dc79930c863bcae27469fd8479f14dcbd351e9c48e29f66"
+        }
+      ]
+    },
+    "Cheese Chase": {
+      "meta": "app.json",
+      "meta_sha256": "60129611b08cb02515bea74db50b8d24a22d7c79e6cf0f0d665331b98eb33ca5",
+      "app": "main.js",
+      "app_sha256": "68d8cce1b702b333264a04302adab25a4efafbdc2cca9883bf31707b222a57c0",
+      "api": 2,
+      "packageName": "com.shifat100.cheesechase",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/cheese-chase/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 712,
+          "sha256": "60129611b08cb02515bea74db50b8d24a22d7c79e6cf0f0d665331b98eb33ca5"
+        },
+        {
+          "path": "main.js",
+          "size": 51272,
+          "sha256": "68d8cce1b702b333264a04302adab25a4efafbdc2cca9883bf31707b222a57c0"
+        }
+      ]
+    },
+    "Crossy Road": {
+      "meta": "app.json",
+      "meta_sha256": "18fb714b6917cfa452b92f4c8456baf2463defc97cf13ebe8530121289b14704",
+      "app": "main.js",
+      "app_sha256": "3fe367c3f923f29ef35280fd84da7c3cd40e811e7a185d3a57ebf26d74ee8a5e",
+      "api": 2,
+      "packageName": "com.shifat100.crossyroad",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/crossy-road/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 631,
+          "sha256": "18fb714b6917cfa452b92f4c8456baf2463defc97cf13ebe8530121289b14704"
+        },
+        {
+          "path": "main.js",
+          "size": 45047,
+          "sha256": "3fe367c3f923f29ef35280fd84da7c3cd40e811e7a185d3a57ebf26d74ee8a5e"
+        }
+      ]
+    },
+    "Flappy Bird": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "479ec620139c3d16fba96161e9fe0dc51ab287d0c597839c3b7abba093fb1105",
+      "app_sha256": "04df73805a7f6241e0e7757409b4c771e07e2bb8c99f35653a5e7daa3f6a38ad",
+      "api": 2,
+      "packageName": "com.kryonos.flappybird",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/flappy-bird/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 681,
+          "sha256": "479ec620139c3d16fba96161e9fe0dc51ab287d0c597839c3b7abba093fb1105"
+        },
+        {
+          "path": "assets/assets_audio_sfx_die.wav",
+          "size": 132344,
+          "sha256": "282be8c2de46ed08ea34bd548d5d3fce03023c921b3b886221fa0e055a4258bf"
+        },
+        {
+          "path": "assets/assets_audio_sfx_hit.wav",
+          "size": 96020,
+          "sha256": "dd4dd75db8d7fdc0f916170126d9a1ef69fbb1ef1c8e6c23f0437ab0e5ee33fe"
+        },
+        {
+          "path": "assets/assets_audio_sfx_point.wav",
+          "size": 176444,
+          "sha256": "636f4b8657c1fd82281eb581db34aeaa6b5e28d71958474e67e34f2a910af383"
+        },
+        {
+          "path": "assets/assets_audio_sfx_swooshing.wav",
+          "size": 352844,
+          "sha256": "2b223bb7b6532f73e8fb3d9dacbf6495d09b515e6bcfdc2de38328ec0d8b7251"
+        },
+        {
+          "path": "assets/assets_audio_sfx_wing.wav",
+          "size": 29868,
+          "sha256": "cdc0337b9acaafbcc281f1556254e04f48a25bd1e41c45ec6c8ba90821d9015b"
+        },
+        {
+          "path": "assets/the_mountain-retro-game-593063.wav",
+          "size": 868772,
+          "sha256": "01707bd1d1dd54b0848812a01854ce538817bebc6c6a504a2b086f66ce96761a"
+        },
+        {
+          "path": "main.js",
+          "size": 107145,
+          "sha256": "04df73805a7f6241e0e7757409b4c771e07e2bb8c99f35653a5e7daa3f6a38ad"
+        }
+      ]
+    },
+    "Oggy: Roach Rush": {
+      "meta": "app.json",
+      "meta_sha256": "bbb77f956e7e698a6e47ebe233c4689ae41cbdbf4a2af28d8f4970db7e34ccf2",
+      "app": "main.js",
+      "app_sha256": "898f1903fba3c206d867f12ce9b70a0aaa38ca4d2b5413ba67240d2ee566748c",
+      "api": 2,
+      "packageName": "com.shifat100.roachrush",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/oggy-roach-rush/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 692,
+          "sha256": "bbb77f956e7e698a6e47ebe233c4689ae41cbdbf4a2af28d8f4970db7e34ccf2"
+        },
+        {
+          "path": "main.js",
+          "size": 49325,
+          "sha256": "898f1903fba3c206d867f12ce9b70a0aaa38ca4d2b5413ba67240d2ee566748c"
+        }
+      ]
+    },
+    "Oggy: Rocket Chase": {
+      "meta": "app.json",
+      "meta_sha256": "5c4e80e62b6ef3b387b6aec25be3b3f250f5d8ff695f3f29b4c94db682ed3f5b",
+      "app": "main.js",
+      "app_sha256": "93d15fa0782f326f57b79c72baa4aba79fec5fcefb73acb7e614600b72812d5d",
+      "api": 2,
+      "packageName": "com.shifat100.oggychase",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/oggy-rocket-chase/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 724,
+          "sha256": "5c4e80e62b6ef3b387b6aec25be3b3f250f5d8ff695f3f29b4c94db682ed3f5b"
+        },
+        {
+          "path": "main.js",
+          "size": 54419,
+          "sha256": "93d15fa0782f326f57b79c72baa4aba79fec5fcefb73acb7e614600b72812d5d"
+        }
+      ]
+    },
+    "OrbSnake": {
+      "meta": "app.json",
+      "meta_sha256": "9fdc86cff6d2712489e45e38419918192e636da9619aff1a4d200ec6e5bf2e54",
+      "app": "main.js",
+      "app_sha256": "4494188dbeb5b3d7c3000c4daeee7e345872f569780027145364bbb822317ff9",
+      "api": 2,
+      "packageName": "com.shifat100.orbsnake",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/orbsnake/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 697,
+          "sha256": "9fdc86cff6d2712489e45e38419918192e636da9619aff1a4d200ec6e5bf2e54"
+        },
+        {
+          "path": "main.js",
+          "size": 52456,
+          "sha256": "4494188dbeb5b3d7c3000c4daeee7e345872f569780027145364bbb822317ff9"
+        }
+      ]
+    },
+    "Penalty Strike": {
+      "meta": "app.json",
+      "meta_sha256": "cdb730182e5202dfd50fe1e50d9c25943dba71333c47c89d90f28fb6339466c7",
+      "app": "main.js",
+      "app_sha256": "2544f317bce72419d0bf1e372b406b3c0ff677c10c5b46395b492b8b0c7dd809",
+      "api": 2,
+      "packageName": "com.shifat100.penaltystrike",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/penalty-strikes/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 641,
+          "sha256": "cdb730182e5202dfd50fe1e50d9c25943dba71333c47c89d90f28fb6339466c7"
+        },
+        {
+          "path": "main.js",
+          "size": 80087,
+          "sha256": "2544f317bce72419d0bf1e372b406b3c0ff677c10c5b46395b492b8b0c7dd809"
+        }
+      ]
+    },
+    "Sector-9 FPS": {
+      "meta": "app.json",
+      "meta_sha256": "a7e021b1c665de4677fbb0df30c3a6af402ed00bfae46e772baf1f3660bbe472",
+      "app": "main.js",
+      "app_sha256": "97f0831701dc1bdcb4154d12889bc3c88257f674ef762a46cd313f66198e6370",
+      "api": 2,
+      "packageName": "com.shifat100.sector9fps",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/sector9/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 746,
+          "sha256": "a7e021b1c665de4677fbb0df30c3a6af402ed00bfae46e772baf1f3660bbe472"
+        },
+        {
+          "path": "main.js",
+          "size": 74038,
+          "sha256": "97f0831701dc1bdcb4154d12889bc3c88257f674ef762a46cd313f66198e6370"
+        }
+      ]
+    },
+    "Snake": {
+      "meta": "app.json",
+      "meta_sha256": "df35571a01407be7706e096aa1e34e1d12c96528095f35a45330d463146f05e5",
+      "app": "main.js",
+      "app_sha256": "5695f2f5d3275a2f578cf26fc4b085f7a2e6fbeb683de4d58e38075155af5947",
+      "api": 2,
+      "packageName": "com.shifat100.snake",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/snake/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 692,
+          "sha256": "df35571a01407be7706e096aa1e34e1d12c96528095f35a45330d463146f05e5"
+        },
+        {
+          "path": "main.js",
+          "size": 35630,
+          "sha256": "5695f2f5d3275a2f578cf26fc4b085f7a2e6fbeb683de4d58e38075155af5947"
+        }
+      ]
+    },
+    "Star Skiff: Void Rift": {
+      "meta": "app.json",
+      "meta_sha256": "1958da647dc6ef84423a55e71095a004ce214cd62918c51ca45146ddc34757b6",
+      "app": "main.js",
+      "app_sha256": "cf4b7b9ae1ce60c9912181daa9c81e9f5b28cbc49d806d3ffb275bfe65feb41b",
+      "api": 2,
+      "packageName": "com.shifat100.starskiff",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/starskiff/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 663,
+          "sha256": "1958da647dc6ef84423a55e71095a004ce214cd62918c51ca45146ddc34757b6"
+        },
+        {
+          "path": "main.js",
+          "size": 61314,
+          "sha256": "cf4b7b9ae1ce60c9912181daa9c81e9f5b28cbc49d806d3ffb275bfe65feb41b"
+        }
+      ]
+    },
+    "Neon Tetris": {
+      "meta": "app.json",
+      "meta_sha256": "ae7c68dc2e1cd8d99716c677d14dca9e27460367880916a116d0ba9055be3fc3",
+      "app": "main.js",
+      "app_sha256": "f24a36ae3d6626d83d06006223b11ad855fc4d1bbe3b78f9ab24d660211315a6",
+      "api": 2,
+      "packageName": "com.shifat100.neontetris",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/tetris/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 609,
+          "sha256": "ae7c68dc2e1cd8d99716c677d14dca9e27460367880916a116d0ba9055be3fc3"
+        },
+        {
+          "path": "main.js",
+          "size": 51574,
+          "sha256": "f24a36ae3d6626d83d06006223b11ad855fc4d1bbe3b78f9ab24d660211315a6"
+        }
+      ]
+    },
+    "Tictactoe": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "0d50685d9d50a31bfaeed2b662305825d1f09e6ac9a15e41a1473dfca6af7246",
+      "app_sha256": "1f740df6ee5d5c9e17f6f613fee1cfe424522c08696f51f97447c527b62c7694",
+      "api": 1,
+      "packageName": "com.kryonos.tictactoe",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/tictactoe/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 562,
+          "sha256": "0d50685d9d50a31bfaeed2b662305825d1f09e6ac9a15e41a1473dfca6af7246"
+        },
+        {
+          "path": "main.js",
+          "size": 10204,
+          "sha256": "1f740df6ee5d5c9e17f6f613fee1cfe424522c08696f51f97447c527b62c7694"
+        }
+      ]
+    }
+  }
+}

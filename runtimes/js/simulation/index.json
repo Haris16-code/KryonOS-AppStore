@@ -1,0 +1,26 @@
+{
+  "apps": {
+    "Physics Drop": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "5f9905bef049f5580b47b5e57bc006b5e43ade2d9a8dc4166ce8fd381684d8da",
+      "app_sha256": "d8580efadd6e95a30fcd4e77d43e6bfcba2898bfe740f14cb71e64c8d407816d",
+      "api": 1,
+      "packageName": "com.kryonos.physicsdrop",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/simulation/physics-drop/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 599,
+          "sha256": "5f9905bef049f5580b47b5e57bc006b5e43ade2d9a8dc4166ce8fd381684d8da"
+        },
+        {
+          "path": "main.js",
+          "size": 6062,
+          "sha256": "d8580efadd6e95a30fcd4e77d43e6bfcba2898bfe740f14cb71e64c8d407816d"
+        }
+      ]
+    }
+  }
+}

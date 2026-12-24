@@ -1,0 +1,333 @@
+{
+  "apps": {
+    "Advanced File Manager": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "f960838b061ed4f6d8fb417af6bd7f30be7ec042aa37b37e8c21282aade7db61",
+      "app_sha256": "1b626c3622f688f2a0066d8472207b043edb0fefe8a2c8b500cc4ef2121e0d49",
+      "api": 2,
+      "packageName": "com.kryonos.advancedfilemanager",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/advanced_file_manager/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 612,
+          "sha256": "f960838b061ed4f6d8fb417af6bd7f30be7ec042aa37b37e8c21282aade7db61"
+        },
+        {
+          "path": "main.js",
+          "size": 10658,
+          "sha256": "1b626c3622f688f2a0066d8472207b043edb0fefe8a2c8b500cc4ef2121e0d49"
+        }
+      ]
+    },
+    "Date & Age Calc": {
+      "meta": "app.json",
+      "meta_sha256": "67eeb98d0b9b25f5da5bae6acb7db3ddf5eba5156d8f61707bf5449375478c47",
+      "app": "main.js",
+      "app_sha256": "a2cc49034739a61e84001fdcfe2ea7e864a8bd6d45ec8eecd5ef31f3bbf6a51a",
+      "api": 2,
+      "packageName": "com.shifat100.datecalc",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/Age-Calculator/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 628,
+          "sha256": "67eeb98d0b9b25f5da5bae6acb7db3ddf5eba5156d8f61707bf5449375478c47"
+        },
+        {
+          "path": "main.js",
+          "size": 28864,
+          "sha256": "a2cc49034739a61e84001fdcfe2ea7e864a8bd6d45ec8eecd5ef31f3bbf6a51a"
+        }
+      ]
+    },
+    "Benchmark": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "592f408cf729ab0ab144f513859bb4bf4bd672d1958263483021c619770b27fe",
+      "app_sha256": "25e2373c08adabb1a013e1727525eeb1f10ede9213cee62729a3e9151bd7efbb",
+      "api": 1,
+      "packageName": "com.kryonos.benchmark",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/benchmark/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 609,
+          "sha256": "592f408cf729ab0ab144f513859bb4bf4bd672d1958263483021c619770b27fe"
+        },
+        {
+          "path": "main.js",
+          "size": 11838,
+          "sha256": "25e2373c08adabb1a013e1727525eeb1f10ede9213cee62729a3e9151bd7efbb"
+        }
+      ]
+    },
+    "Calculator": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "33393accaa00f008fec6716f7f1bd9fb1f764da5d6d06c92d01ac196e44a50dc",
+      "app_sha256": "b6dde8a512898b453c600722317d3ced37306b29240dbc5330f552810cb55dd6",
+      "api": 1,
+      "packageName": "com.kryonos.calculator",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/Calculator/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 571,
+          "sha256": "33393accaa00f008fec6716f7f1bd9fb1f764da5d6d06c92d01ac196e44a50dc"
+        },
+        {
+          "path": "main.js",
+          "size": 5403,
+          "sha256": "b6dde8a512898b453c600722317d3ced37306b29240dbc5330f552810cb55dd6"
+        }
+      ]
+    },
+    "Calendar": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "831aec2ed6582f230ed5deaa82e99cb73dfe336d376090c3156fe069c2c87633",
+      "app_sha256": "4ae9e0b606ba84f786f8299b7fe5af9719b388e3638ff7520146a3a473513dcf",
+      "api": 1,
+      "packageName": "com.kryonos.calendar",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/calendar/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 586,
+          "sha256": "831aec2ed6582f230ed5deaa82e99cb73dfe336d376090c3156fe069c2c87633"
+        },
+        {
+          "path": "main.js",
+          "size": 6481,
+          "sha256": "4ae9e0b606ba84f786f8299b7fe5af9719b388e3638ff7520146a3a473513dcf"
+        }
+      ]
+    },
+    "Clock": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "c580bd62addbcafd7c48063fc8baf18529a088b057a64c8d3d5b28ad0c56d32a",
+      "app_sha256": "a6a5a7acd56e17a911d387216f3977abd3afa5108678dfdee5162b95e08b97bd",
+      "api": 1,
+      "packageName": "com.kryonos.clock",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/clock/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 584,
+          "sha256": "c580bd62addbcafd7c48063fc8baf18529a088b057a64c8d3d5b28ad0c56d32a"
+        },
+        {
+          "path": "main.js",
+          "size": 15903,
+          "sha256": "a6a5a7acd56e17a911d387216f3977abd3afa5108678dfdee5162b95e08b97bd"
+        }
+      ]
+    },
+    "File Manager Pro": {
+      "packageName": "com.kryonos.filemanager",
+      "meta": "app.json",
+      "meta_sha256": "2ada88bdd27629b3ca18f5c3d274ed407edacb64ed10651f65bd2de77523211d",
+      "app": "main.js",
+      "app_sha256": "b76036eb34d198041c410f7c87bb741985c9d6e35065c4afad6d8a46565be34a",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/com.kryonos.filemanager/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 862,
+          "sha256": "2ada88bdd27629b3ca18f5c3d274ed407edacb64ed10651f65bd2de77523211d"
+        },
+        {
+          "path": "main.js",
+          "size": 38950,
+          "sha256": "b76036eb34d198041c410f7c87bb741985c9d6e35065c4afad6d8a46565be34a"
+        }
+      ]
+    },
+    "Notepad": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "6b8ba385357d24a208c844f5ea9299f65e8642ec3a4c49d73ad6e2bcdc5d516f",
+      "app_sha256": "8171164b45c8642d31d980ca29650370ec2bc89d7e0dcddf1cb42b68fbf72d6c",
+      "api": 1,
+      "packageName": "com.kryonos.notepad",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/Notepad/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 520,
+          "sha256": "6b8ba385357d24a208c844f5ea9299f65e8642ec3a4c49d73ad6e2bcdc5d516f"
+        },
+        {
+          "path": "main.js",
+          "size": 6184,
+          "sha256": "8171164b45c8642d31d980ca29650370ec2bc89d7e0dcddf1cb42b68fbf72d6c"
+        }
+      ]
+    },
+    "OmniDict": {
+      "meta": "app.json",
+      "meta_sha256": "334f1f2c8b3b8f75ec7a5276b665981364e604e959196d85e537dd72b91e879c",
+      "app": "main.js",
+      "app_sha256": "440197b800266b107c56ead252c2cc152399d2ba6a02d5e51472344d33f12c1e",
+      "api": 2,
+      "packageName": "com.shifat100.omnidict",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/OmniDict/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 641,
+          "sha256": "334f1f2c8b3b8f75ec7a5276b665981364e604e959196d85e537dd72b91e879c"
+        },
+        {
+          "path": "main.js",
+          "size": 82743,
+          "sha256": "440197b800266b107c56ead252c2cc152399d2ba6a02d5e51472344d33f12c1e"
+        }
+      ]
+    },
+    "Paint": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "0dc61cf722c74946c945f06f52d3e5512906e8075b2b1bfbcc998cc05972f56c",
+      "app_sha256": "3096ef0afe2d3199ee3f55716f7a1f5d8eef41c99c96aeb65c7ef7496b8a3087",
+      "api": 1,
+      "packageName": "com.kryonos.paint",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/paint/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 517,
+          "sha256": "0dc61cf722c74946c945f06f52d3e5512906e8075b2b1bfbcc998cc05972f56c"
+        },
+        {
+          "path": "main.js",
+          "size": 2703,
+          "sha256": "3096ef0afe2d3199ee3f55716f7a1f5d8eef41c99c96aeb65c7ef7496b8a3087"
+        }
+      ]
+    },
+    "Scientific Calc": {
+      "meta": "app.json",
+      "meta_sha256": "6688dde53c8149f4d258f0c95c57fecbad86689ee872d6829b6ef5cb33361724",
+      "app": "main.js",
+      "app_sha256": "fd099944ce33e54986e6ac0aaa608da881fe09d5ed765411e2859799c87450d8",
+      "api": 2,
+      "packageName": "com.shifat100.scicalc",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/Scientific-calculator/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 665,
+          "sha256": "6688dde53c8149f4d258f0c95c57fecbad86689ee872d6829b6ef5cb33361724"
+        },
+        {
+          "path": "main.js",
+          "size": 24711,
+          "sha256": "fd099944ce33e54986e6ac0aaa608da881fe09d5ed765411e2859799c87450d8"
+        }
+      ]
+    },
+    "Stopwatch": {
+      "meta": "app.json",
+      "meta_sha256": "4882961a206a3f63ef5052217c84b79833039856bc8763b94fbeef101e60534c",
+      "app": "main.js",
+      "app_sha256": "c0fa435540b491ea89ec19bc5068ff0982dd5fb40f1bc348173e5f2a9e779d5f",
+      "api": 2,
+      "packageName": "com.shifat100.stopwatch",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/Stopwatch/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 610,
+          "sha256": "4882961a206a3f63ef5052217c84b79833039856bc8763b94fbeef101e60534c"
+        },
+        {
+          "path": "main.js",
+          "size": 21213,
+          "sha256": "c0fa435540b491ea89ec19bc5068ff0982dd5fb40f1bc348173e5f2a9e779d5f"
+        }
+      ]
+    },
+    "System Info": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "bae9f97601d16892325468a447646c81befaee8cd29df638fbcac9b335a7821a",
+      "app_sha256": "343bb6c1bef892c0e003667efd07c9708b8b9408dd07c31c452f27c80774c78c",
+      "api": 2,
+      "packageName": "com.shifat100.systeminfo",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/system_info_pro/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 461,
+          "sha256": "bae9f97601d16892325468a447646c81befaee8cd29df638fbcac9b335a7821a"
+        },
+        {
+          "path": "main.js",
+          "size": 21273,
+          "sha256": "343bb6c1bef892c0e003667efd07c9708b8b9408dd07c31c452f27c80774c78c"
+        }
+      ]
+    },
+    "TextPad": {
+      "packageName": "com.shifat100.textpad",
+      "api": 2,
+      "meta": "app.json",
+      "meta_sha256": "fe9580eec321562d1147386a3dd3ad1553970315a696766dffcf047b5aa1bdad",
+      "app": "main.js",
+      "app_sha256": "b4238c48965cfbcf191bc09cc5a7296de1098ca9bebd9c0c73fea55e70813591",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/textpad/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 533,
+          "sha256": "fe9580eec321562d1147386a3dd3ad1553970315a696766dffcf047b5aa1bdad"
+        },
+        {
+          "path": "main.js",
+          "size": 18229,
+          "sha256": "b4238c48965cfbcf191bc09cc5a7296de1098ca9bebd9c0c73fea55e70813591"
+        }
+      ]
+    },
+    "Thermal Monitoring": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "30819322757c73f4e354aaa0d507b0fe32fab9f2f4e03f984695d9aed8755712",
+      "app_sha256": "eefcfce5f94df87f3dc7934bca6c6c6941d588adcdfee947505e4816ee4bc998",
+      "api": 1,
+      "packageName": "com.kryonos.thermalmonitoring",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/thermals/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 571,
+          "sha256": "30819322757c73f4e354aaa0d507b0fe32fab9f2f4e03f984695d9aed8755712"
+        },
+        {
+          "path": "main.js",
+          "size": 4086,
+          "sha256": "eefcfce5f94df87f3dc7934bca6c6c6941d588adcdfee947505e4816ee4bc998"
+        }
+      ]
+    }
+  }
+}

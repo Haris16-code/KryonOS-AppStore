@@ -14,12 +14,12 @@
 <p><strong>How to Fork:</strong> Click the <strong>"Fork"</strong> button at the top-right corner of the GitHub page, select your account, and click <strong>"Create fork"</strong>. Once created, clone your newly forked repository onto your local computer using your terminal or Git GUI client:</p>
 <pre>git clone https://github.com/YOUR_USERNAME/KryonOS-AppStore.git</pre>
 
-<h3>Step 2: Choose a Category</h3>
-<p>Navigate inside your locally cloned <code>categories/</code> directory. Look through the existing folders to find the category that best matches your application or game (e.g., utilities, games).</p>
+<h3>Step 2: Choose a Runtime and Category</h3>
+<p>Navigate inside your locally cloned <code>runtimes/</code> directory and choose the target runtime (<code>js</code> or <code>wamr</code>). Inside that runtime folder, select the lowercase category folder that best matches your application or game (e.g., <code>utilities</code>, <code>games</code>).</p>
 
 <h3>Step 3: Create Your App Folder</h3>
 <p>Inside your chosen category folder, create a new subfolder. Use a clean, recognizable name for your folder that relates to your application.</p>
-<p><em>Example:</em> <code>categories/utilities/YourAppName/</code></p>
+<p><em>Example:</em> <code>runtimes/js/utilities/YourAppName/</code></p>
 
 <h3>Step 4: Add Your Application Files</h3>
 <p>Inside your newly created application folder, you must include at least two core files:</p>
@@ -52,7 +52,7 @@
 <ol>
     <li>
         <strong>Commit your changes:</strong> Save your app files, open your terminal inside the project directory, and stage your new folder:
-        <pre>git add categories/</pre>
+        <pre>git add runtimes/</pre>
         Next, commit your changes with a clear message:
         <pre>git commit -m "feat: add YourAppName to app store"</pre>
     </li>

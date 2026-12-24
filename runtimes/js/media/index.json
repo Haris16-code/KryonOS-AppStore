@@ -1,0 +1,48 @@
+{
+  "apps": {
+    "Image Viewer": {
+      "meta": "app.json",
+      "app": "main.js",
+      "meta_sha256": "46889fa4f4ebc5d859341790806d186179a4e0805e77af1e3d52227071a43b53",
+      "app_sha256": "3f54c5e1032ed688ae639895ab62253dbb2420dfd2d70ab67f6e11a6723a05cd",
+      "api": 1,
+      "packageName": "com.kryonos.imageviewer",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/media/com.kryonos.imageviewer/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 807,
+          "sha256": "46889fa4f4ebc5d859341790806d186179a4e0805e77af1e3d52227071a43b53"
+        },
+        {
+          "path": "main.js",
+          "size": 36638,
+          "sha256": "3f54c5e1032ed688ae639895ab62253dbb2420dfd2d70ab67f6e11a6723a05cd"
+        }
+      ]
+    },
+    "Audio Player": {
+      "packageName": "com.kryonos.musicplayer",
+      "api": 3,
+      "meta": "app.json",
+      "meta_sha256": "65da62714ab12f0b0e69b611d6a705bafb3218e1832c626c01894f0d92c1d009",
+      "app": "main.js",
+      "app_sha256": "3f53274f7ad32c7bf00689aa23af1519280c47049c54ecee6e8cb23cb60411b9",
+      "runtime": "js",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/media/com.kryonos.musicplayer/",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 800,
+          "sha256": "65da62714ab12f0b0e69b611d6a705bafb3218e1832c626c01894f0d92c1d009"
+        },
+        {
+          "path": "main.js",
+          "size": 40200,
+          "sha256": "3f53274f7ad32c7bf00689aa23af1519280c47049c54ecee6e8cb23cb60411b9"
+        }
+      ]
+    }
+  }
+}
