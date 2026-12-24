@@ -8,6 +8,6 @@
   "type": "Game",
   "category": "Arcade",
   "description": "Classic Nokia-style Snake Xenzia retro LCD edition with wall wrapping, bonus bugs, responsive layout, and Touch/Trackball/Keyboard controls.",
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/snake/app.json",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/games/snake/app.json",
   "changelog": "Fixed app description, added responsive portrait/landscape/compact layouts, sliced sprite rendering, 2-slot direction queue with segment pooling, pause/exit controls, and Keyboard & Trackball support."
 }

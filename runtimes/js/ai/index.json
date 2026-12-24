@@ -4,16 +4,16 @@
       "packageName": "com.kryonos.ai",
       "api": 2,
       "meta": "app.json",
-      "meta_sha256": "07089c2c2b9794c019393fa91fc250279718b10c374a30c1013091bf80079bfb",
+      "meta_sha256": "d9d1a6343b27a066e9b62a8b997eda29e28b9aa6d86d76a4188690610cc6de0b",
       "app": "main.js",
       "app_sha256": "7b374fdcf7f1fd470567c433a72209e1edc0fef45f12633c08dd0ffedeb1600e",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/ai/com.kryonos.ai/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/ai/com.kryonos.ai/",
       "files": [
         {
           "path": "app.json",
-          "size": 509,
-          "sha256": "07089c2c2b9794c019393fa91fc250279718b10c374a30c1013091bf80079bfb"
+          "size": 516,
+          "sha256": "d9d1a6343b27a066e9b62a8b997eda29e28b9aa6d86d76a4188690610cc6de0b"
         },
         {
           "path": "main.js",
@@ -26,16 +26,16 @@
       "packageName": "com.kryonos.imagegen",
       "api": 3,
       "meta": "app.json",
-      "meta_sha256": "f501a7ee2c828cd5716271b0896092e1c0444e3e4bd46f35b634e48be2fa6f09",
+      "meta_sha256": "cd7dd6249d349eb508b29b73a54466d5bb792c23d6fb55216182f1d28bbb6493",
       "app": "main.js",
       "app_sha256": "b95e7e5148d4b334564a6f8e0bb001bfcf3295022ea5a2343ce91feafaa9a0d8",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/ai/com.kryonos.imagegen/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/ai/com.kryonos.imagegen/",
       "files": [
         {
           "path": "app.json",
-          "size": 531,
-          "sha256": "f501a7ee2c828cd5716271b0896092e1c0444e3e4bd46f35b634e48be2fa6f09"
+          "size": 538,
+          "sha256": "cd7dd6249d349eb508b29b73a54466d5bb792c23d6fb55216182f1d28bbb6493"
         },
         {
           "path": "main.js",
@@ -48,16 +48,16 @@
       "packageName": "com.kryonos.localai",
       "api": 3,
       "meta": "app.json",
-      "meta_sha256": "6284480ec1f52d82978bed842b4b2be274895bd57d58b72f2cff28a7a2066660",
+      "meta_sha256": "94623dff7e5354731804691a89af31175e76e4ff8cae57cafb0f47c8ae1ecdb0",
       "app": "main.js",
       "app_sha256": "3f8341bd765535a1c1bed572a27f6f980db9f70b0896c69c1dff12704b240167",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/ai/com.kryonos.localai/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/ai/com.kryonos.localai/",
       "files": [
         {
           "path": "app.json",
-          "size": 489,
-          "sha256": "6284480ec1f52d82978bed842b4b2be274895bd57d58b72f2cff28a7a2066660"
+          "size": 496,
+          "sha256": "94623dff7e5354731804691a89af31175e76e4ff8cae57cafb0f47c8ae1ecdb0"
         },
         {
           "path": "main.js",

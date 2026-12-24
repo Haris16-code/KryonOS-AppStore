@@ -2,16 +2,16 @@
   "apps": {
     "BLE Keyboard": {
       "meta": "app.json",
-      "meta_sha256": "72fdf9301a91c58e257d3d802934d58b9e6b3d3f88e8762f878d12b6e949f562",
+      "meta_sha256": "412ed8de5a746fb54bd2be886b48fd2bbd3ff699d22e86f1fb5698e0e4b78e4e",
       "app": "main.js",
       "app_sha256": "0bcfce4e69415a77969f53341b39aeae3bcd6e9be8a8af152f191bfbc812f2bd",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/hardware/com.kryonos.blekeyboard/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/hardware/com.kryonos.blekeyboard/",
       "files": [
         {
           "path": "app.json",
-          "size": 390,
-          "sha256": "72fdf9301a91c58e257d3d802934d58b9e6b3d3f88e8762f878d12b6e949f562"
+          "size": 397,
+          "sha256": "412ed8de5a746fb54bd2be886b48fd2bbd3ff699d22e86f1fb5698e0e4b78e4e"
         },
         {
           "path": "main.js",
@@ -24,16 +24,16 @@
       "packageName": "com.kryonos.bttest",
       "api": 3,
       "meta": "app.json",
-      "meta_sha256": "ca4f8770842398bb8b8fddca13b50c4b9ef5521c593e642fd205ce577359047f",
+      "meta_sha256": "296174b57da88b0d54ab22c93ed34fa9effc2267a7bcf141945d1e2d3e2d17f9",
       "app": "main.js",
       "app_sha256": "56502401e84fc5174d612f34c4e4a24e22f15063c9ecb0c66393760fdb81ee18",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/hardware/com.kryonos.bttest/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/hardware/com.kryonos.bttest/",
       "files": [
         {
           "path": "app.json",
-          "size": 472,
-          "sha256": "ca4f8770842398bb8b8fddca13b50c4b9ef5521c593e642fd205ce577359047f"
+          "size": 479,
+          "sha256": "296174b57da88b0d54ab22c93ed34fa9effc2267a7bcf141945d1e2d3e2d17f9"
         },
         {
           "path": "main.js",
@@ -46,16 +46,16 @@
       "packageName": "com.kryonos.gpstest",
       "api": 3,
       "meta": "app.json",
-      "meta_sha256": "304a7c66f2105a30c7f7ce3f7621e429a3c68a2ceada4d9eb419ad752f5b6ee5",
+      "meta_sha256": "de124ea833705cff3d5a9f5f38580bc2a1ceac8a22db36a9a3b1f712678b20b5",
       "app": "main.js",
       "app_sha256": "d619e9b6a4b5061e82590c2625d0fa580eddd6c2ef2d2549313d0904ad752b6a",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/hardware/com.kryonos.gpstest/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/hardware/com.kryonos.gpstest/",
       "files": [
         {
           "path": "app.json",
-          "size": 676,
-          "sha256": "304a7c66f2105a30c7f7ce3f7621e429a3c68a2ceada4d9eb419ad752f5b6ee5"
+          "size": 683,
+          "sha256": "de124ea833705cff3d5a9f5f38580bc2a1ceac8a22db36a9a3b1f712678b20b5"
         },
         {
           "path": "main.js",
@@ -67,17 +67,17 @@
     "Led Controller": {
       "meta": "app.json",
       "app": "main.js",
-      "meta_sha256": "bad0a7a564ccb3ccd133ed8003f30c63ba733405099592daa405be0acaa865ed",
+      "meta_sha256": "07d193d6af7fc25564e39f6e5102af21ec67b16f8ff5f1ccfe835623add522af",
       "app_sha256": "208ffb15940608d5d0358b745c46b8a2f3a261430b7bc3b1128ec7a80d4e784f",
       "api": 1,
       "packageName": "com.kryonos.ledcontroller",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/hardware/led_controller/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/hardware/led_controller/",
       "files": [
         {
           "path": "app.json",
-          "size": 534,
-          "sha256": "bad0a7a564ccb3ccd133ed8003f30c63ba733405099592daa405be0acaa865ed"
+          "size": 541,
+          "sha256": "07d193d6af7fc25564e39f6e5102af21ec67b16f8ff5f1ccfe835623add522af"
         },
         {
           "path": "main.js",

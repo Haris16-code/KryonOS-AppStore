@@ -3,16 +3,16 @@
     "Bubble Shooter (AOT)": {
       "packageName": "com.kryonos.bubbleshooter.aot",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.bubbleshooter.aot/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/games/com.kryonos.bubbleshooter.aot/",
       "meta": "app.json",
-      "meta_sha256": "451faa75da5d7db0e7f62e7276b52b33040838d68fe9e6e1bdd338cd2efe843a",
+      "meta_sha256": "8848aca3d8ee4e3a900535d48954ccce39537c0c24dcc4d3bbbdada5d422a3f3",
       "app": "main.aot",
       "app_sha256": "2ceaadec841c3006aef4d1832d4d1ffe7354529cdd0e4b729bf718215035c405",
       "files": [
         {
           "path": "app.json",
-          "size": 564,
-          "sha256": "451faa75da5d7db0e7f62e7276b52b33040838d68fe9e6e1bdd338cd2efe843a"
+          "size": 571,
+          "sha256": "8848aca3d8ee4e3a900535d48954ccce39537c0c24dcc4d3bbbdada5d422a3f3"
         },
         {
           "path": "main.aot",
@@ -34,16 +34,16 @@
     "Flappy Bird (AOT)": {
       "packageName": "com.kryonos.flappybird.aot",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.flappybird.aot/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/games/com.kryonos.flappybird.aot/",
       "meta": "app.json",
-      "meta_sha256": "3aa00fcd07b3de5932d6c0c983e10578c09920a2af6b7f0b4a794246d15fc016",
+      "meta_sha256": "8f5a8c807ce1ac03f678b314ae072d30e12198c3589e412ee72f8f927aa8cb1f",
       "app": "main.aot",
       "app_sha256": "7bee526725700bbc64052a0dc49ca4e94fe62343030cf4ad1774ebbc488f7687",
       "files": [
         {
           "path": "app.json",
-          "size": 644,
-          "sha256": "3aa00fcd07b3de5932d6c0c983e10578c09920a2af6b7f0b4a794246d15fc016"
+          "size": 651,
+          "sha256": "8f5a8c807ce1ac03f678b314ae072d30e12198c3589e412ee72f8f927aa8cb1f"
         },
         {
           "path": "main.aot",
@@ -65,16 +65,16 @@
     "Flappy Bird (WAMR)": {
       "packageName": "com.kryonos.flappybird.wasm",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.flappybird.wasm/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/games/com.kryonos.flappybird.wasm/",
       "meta": "app.json",
-      "meta_sha256": "552401dbf6ae33b4d0bc2751e5b44c3fc5701b551bbd0a208522786fed5e78fb",
+      "meta_sha256": "018c12ace1b489fc9880d9f88dce07d615fc8b668485d8237c109c552aa8c9ff",
       "app": "main.wasm",
       "app_sha256": "7327e574caee851f3c5a400e69a9756ff7e30b31e92f22d40fb1092c00c9495e",
       "files": [
         {
           "path": "app.json",
-          "size": 665,
-          "sha256": "552401dbf6ae33b4d0bc2751e5b44c3fc5701b551bbd0a208522786fed5e78fb"
+          "size": 672,
+          "sha256": "018c12ace1b489fc9880d9f88dce07d615fc8b668485d8237c109c552aa8c9ff"
         },
         {
           "path": "main.c",
@@ -96,16 +96,16 @@
     "Helix Jump 3D": {
       "packageName": "com.kryonos.helixjump.wasm",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.helixjump.wasm/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/games/com.kryonos.helixjump.wasm/",
       "meta": "app.json",
-      "meta_sha256": "96197dc2609f7425a6019dfd3e2f041f74212d9c98f9178abf9ea79a24fb4593",
+      "meta_sha256": "2fde00f50697888965f5a5eb624b742b6ff67174b13823e3fbecbf8904f2fafa",
       "app": "main.wasm",
       "app_sha256": "a2fb4f279b3ca26d5210b0942748bd3692a4de35a79d6840e9effea9a1e35967",
       "files": [
         {
           "path": "app.json",
-          "size": 417,
-          "sha256": "96197dc2609f7425a6019dfd3e2f041f74212d9c98f9178abf9ea79a24fb4593"
+          "size": 424,
+          "sha256": "2fde00f50697888965f5a5eb624b742b6ff67174b13823e3fbecbf8904f2fafa"
         },
         {
           "path": "assets/sounds/mixkit-game-level-completed-2059.wav",
@@ -152,16 +152,16 @@
     "3D Soccer Ball (OBJ)": {
       "packageName": "com.kryonos.soccerball.aot",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.soccerball.aot/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/games/com.kryonos.soccerball.aot/",
       "meta": "app.json",
-      "meta_sha256": "91d76351ae621596c3843938b70ac55181cad8d5f728188c6f0b3fb006143e0a",
+      "meta_sha256": "77a024e432e2f221667711b0f3fc745cb22f2a3927c65aa862273f6ed03c1adb",
       "app": "main.aot",
       "app_sha256": "d2438b97237e6f426a957245b4c88cdbc734601b30db6363b6825b914647d6a4",
       "files": [
         {
           "path": "app.json",
-          "size": 507,
-          "sha256": "91d76351ae621596c3843938b70ac55181cad8d5f728188c6f0b3fb006143e0a"
+          "size": 514,
+          "sha256": "77a024e432e2f221667711b0f3fc745cb22f2a3927c65aa862273f6ed03c1adb"
         },
         {
           "path": "assets/ball.mtl",

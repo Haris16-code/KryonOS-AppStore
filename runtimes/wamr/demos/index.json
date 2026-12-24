@@ -3,16 +3,16 @@
     "3D Cube (AOT)": {
       "packageName": "com.kryonos.cube3d.aot",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/demos/com.kryonos.cube3d.aot/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/demos/com.kryonos.cube3d.aot/",
       "meta": "app.json",
-      "meta_sha256": "a478ef01c65bdf25f1e3c3440c14082ee1a8b2968bfbf681fd764ef373f5cd72",
+      "meta_sha256": "0426a236a631f4cb76e32766760afcc1faa9cb9eee062b605c7c3bcda912ee4e",
       "app": "main.aot",
       "app_sha256": "88079ec2e0ab0ea47658f9313975b0b5d1df72e3e11e7d3b3ee4b89dddeb4821",
       "files": [
         {
           "path": "app.json",
-          "size": 556,
-          "sha256": "a478ef01c65bdf25f1e3c3440c14082ee1a8b2968bfbf681fd764ef373f5cd72"
+          "size": 563,
+          "sha256": "0426a236a631f4cb76e32766760afcc1faa9cb9eee062b605c7c3bcda912ee4e"
         },
         {
           "path": "main.aot",
@@ -39,16 +39,16 @@
     "3D Cube (WASM)": {
       "packageName": "com.kryonos.cube3d.wasm",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/demos/com.kryonos.cube3d.wasm/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/demos/com.kryonos.cube3d.wasm/",
       "meta": "app.json",
-      "meta_sha256": "bbe9b4d7f42acb2813646ee5f47e8117383311720f3213f78e67d5c642733a24",
+      "meta_sha256": "666b68873c6c9d3f474e0fd80cca429785ebbf6ee883cad70a7e36473a8719ee",
       "app": "main.wasm",
       "app_sha256": "ac8cf96889b630458ec38903fac4cb6db8d756865e1b4750ea50f9c3d836e292",
       "files": [
         {
           "path": "app.json",
-          "size": 554,
-          "sha256": "bbe9b4d7f42acb2813646ee5f47e8117383311720f3213f78e67d5c642733a24"
+          "size": 561,
+          "sha256": "666b68873c6c9d3f474e0fd80cca429785ebbf6ee883cad70a7e36473a8719ee"
         },
         {
           "path": "main.c",
@@ -65,16 +65,16 @@
     "3D Torus Knot (AOT)": {
       "packageName": "com.kryonos.torusknot.aot",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/demos/com.kryonos.torusknot.aot/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/demos/com.kryonos.torusknot.aot/",
       "meta": "app.json",
-      "meta_sha256": "91d36477790e3afd1d03e9031ff354d04a84ab161b2a59a61e3bff74cddf54b4",
+      "meta_sha256": "49b14fafab3b3eab0e260c8c9ded4e7607e27046429570c5690a25ee023c9348",
       "app": "main.aot",
       "app_sha256": "0f5b98257b1a4309f6fbffdae9ea8376924cfd81356608f9453abf2c7813cd46",
       "files": [
         {
           "path": "app.json",
-          "size": 507,
-          "sha256": "91d36477790e3afd1d03e9031ff354d04a84ab161b2a59a61e3bff74cddf54b4"
+          "size": 514,
+          "sha256": "49b14fafab3b3eab0e260c8c9ded4e7607e27046429570c5690a25ee023c9348"
         },
         {
           "path": "main.aot",

@@ -3,16 +3,16 @@
     "GameBoy Emulator": {
       "packageName": "com.kryonos.emulator.aot",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/emulation/com.kryonos.emulator.aot/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/emulation/com.kryonos.emulator.aot/",
       "meta": "app.json",
-      "meta_sha256": "72b4eba371c4b967e9055da2341e5adbde0b91dff95159a5601c65fb65a4f0b8",
+      "meta_sha256": "ba474df91f5d794f37527c8ef0991bd3d5c343235aa3de212a9f7c2925ebdec3",
       "app": "main.aot",
       "app_sha256": "d80ef5d7aa2d7e0b76764369f6df274ad854a90284d69341c44ff6f1808313e7",
       "files": [
         {
           "path": "app.json",
-          "size": 639,
-          "sha256": "72b4eba371c4b967e9055da2341e5adbde0b91dff95159a5601c65fb65a4f0b8"
+          "size": 646,
+          "sha256": "ba474df91f5d794f37527c8ef0991bd3d5c343235aa3de212a9f7c2925ebdec3"
         },
         {
           "path": "main.aot",
@@ -34,16 +34,16 @@
     "J2ME Emulator": {
       "packageName": "com.kryonos.j2me.emulator",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/emulation/com.kryonos.j2me.emulator/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/emulation/com.kryonos.j2me.emulator/",
       "meta": "app.json",
-      "meta_sha256": "b76b39f3a4c9fcf5ddba78ae5155d98ae9bac842643892b0633f44c39e0202b6",
+      "meta_sha256": "1b65a85b6f9595a1559f1521cc7d3892b1952e986bd7e9d4754ce9826ddd5da4",
       "app": "main.wasm",
       "app_sha256": "af9aa8d0efcae89a2d97c68d7c548018d6de84841c7753699b2daa7d7e1fb7e9",
       "files": [
         {
           "path": "app.json",
-          "size": 469,
-          "sha256": "b76b39f3a4c9fcf5ddba78ae5155d98ae9bac842643892b0633f44c39e0202b6"
+          "size": 476,
+          "sha256": "1b65a85b6f9595a1559f1521cc7d3892b1952e986bd7e9d4754ce9826ddd5da4"
         },
         {
           "path": "main.c",

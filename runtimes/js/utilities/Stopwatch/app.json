@@ -9,5 +9,5 @@
   "category": "Utility",
   "description": "Precision digital stopwatch with lap tracking, best/worst lap highlights, responsive layout, and file export.",
   "changelog": "Added responsive portrait/landscape/compact layouts, flicker-free timer sprite buffer, Keyboard & Trackball controls, and clean exit.",
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/Stopwatch/app.json"
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/utilities/Stopwatch/app.json"
 }

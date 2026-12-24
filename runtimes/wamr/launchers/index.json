@@ -3,16 +3,16 @@
     "KryonHome Nova": {
       "packageName": "com.kryonos.home.nova",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/launchers/com.kryonos.home.nova/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/launchers/com.kryonos.home.nova/",
       "meta": "app.json",
-      "meta_sha256": "05a9b64db53fd7efb53d1d1d17475d0e90d39fb760ccfcdc063e759172d634d2",
+      "meta_sha256": "4df7e767bfc7dcfabf51a9242bddf62c4b099287218245d26cce953316c8fb26",
       "app": "main.wasm",
       "app_sha256": "704834b494f9c889d1ddf803831b4027bf6a730cd637500000dee570a3b349a7",
       "files": [
         {
           "path": "app.json",
-          "size": 512,
-          "sha256": "05a9b64db53fd7efb53d1d1d17475d0e90d39fb760ccfcdc063e759172d634d2"
+          "size": 519,
+          "sha256": "4df7e767bfc7dcfabf51a9242bddf62c4b099287218245d26cce953316c8fb26"
         },
         {
           "path": "main.c",

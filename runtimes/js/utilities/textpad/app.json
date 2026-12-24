@@ -16,5 +16,5 @@
     ".csv"
   ],
   "allowCompanionLaunch": true,
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/textpad/app.json"
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/utilities/textpad/app.json"
 }

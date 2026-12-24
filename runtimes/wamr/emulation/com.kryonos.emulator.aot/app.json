@@ -9,5 +9,5 @@
   "api_level": 4,
   "main": "main.aot",
   "allowCompanionLaunch": true,
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/emulation/com.kryonos.emulator.aot/app.json"
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/emulation/com.kryonos.emulator.aot/app.json"
 }

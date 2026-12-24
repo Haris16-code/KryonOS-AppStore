@@ -10,5 +10,5 @@
   "main": "main.js",
   "changelog": "Initial release of File Manager Pro featuring dual storage (Flash & SD), clipboard copy/move, recursive folder deletion, modal properties, text viewer, and hex chunk inspector.",
   "allowCompanionLaunch": true,
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/com.kryonos.filemanager/app.json"
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/utilities/com.kryonos.filemanager/app.json"
 }
