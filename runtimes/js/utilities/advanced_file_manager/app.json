@@ -2,7 +2,7 @@
   "name": "Advanced File Manager",
   "packageName": "com.kryonos.advancedfilemanager",
   "version": "1.1.0",
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/utilities/advanced_file_manager/app.json",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/advanced_file_manager/app.json",
   "api": 2,
   "main": "main.js",
   "author": "KryonOS Team",

@@ -8,5 +8,5 @@
   "category": "Benchmark",
   "api_level": 4,
   "main": "main.aot",
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/utilities/com.kryonos.benchmark.aot/app.json"
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/utilities/com.kryonos.benchmark.aot/app.json"
 }

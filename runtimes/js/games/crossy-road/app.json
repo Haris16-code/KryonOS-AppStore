@@ -8,6 +8,6 @@
   "type": "Game",
   "category": "Arcade",
   "description": "Infinite arcade hopper with moving traffic, river logs, speeding trains, responsive layout, and Touch/Trackball/Keyboard controls.",
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/games/crossy-road/app.json",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/games/crossy-road/app.json",
   "changelog": "Added responsive portrait/landscape/compact layouts, sliced sprite rendering, Keyboard & Trackball controls, and clean exit support."
 }

@@ -3,17 +3,17 @@
     "Cube3d": {
       "meta": "app.json",
       "app": "main.js",
-      "meta_sha256": "73cb15e2da27d79f1ae9c08e1aa30e3cca64a16aff20803cb0fd33e2b9212965",
+      "meta_sha256": "250e9d0473bb129d3550e1a71e13393fd2580e461ee545435748e51bd7b03785",
       "app_sha256": "cb6aa36ff04084b5cc4878a60bdde3f933e8ef36ffb65852316c56c6b66c44b2",
       "api": 2,
       "packageName": "com.kryonos.cube3d",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/demos/cube3d/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/demos/cube3d/",
       "files": [
         {
           "path": "app.json",
-          "size": 588,
-          "sha256": "73cb15e2da27d79f1ae9c08e1aa30e3cca64a16aff20803cb0fd33e2b9212965"
+          "size": 581,
+          "sha256": "250e9d0473bb129d3550e1a71e13393fd2580e461ee545435748e51bd7b03785"
         },
         {
           "path": "main.js",
@@ -25,17 +25,17 @@
     "Graphic Demo": {
       "meta": "app.json",
       "app": "main.js",
-      "meta_sha256": "dfd3efe48522d431f622bcd93d5691a5e0a0f5e068f1de951f5998df74059799",
+      "meta_sha256": "64e4596ac34c7c01966c913a7e11437b184aaf70e390827f8843686aa97f8732",
       "app_sha256": "75dede5bbccc4eb67161a2132a63e21d49483de6e5e161f1088cf09b2fcb823c",
       "api": 1,
       "packageName": "com.kryonos.graphicdemo",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/demos/graphic_demo/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/demos/graphic_demo/",
       "files": [
         {
           "path": "app.json",
-          "size": 551,
-          "sha256": "dfd3efe48522d431f622bcd93d5691a5e0a0f5e068f1de951f5998df74059799"
+          "size": 544,
+          "sha256": "64e4596ac34c7c01966c913a7e11437b184aaf70e390827f8843686aa97f8732"
         },
         {
           "path": "main.js",
@@ -47,17 +47,17 @@
     "Hello World": {
       "meta": "app.json",
       "app": "main.js",
-      "meta_sha256": "0bb9a460cc5f164905bc7e98b1bc14d4d917b63845e622e4a1fe8f773da7bbdc",
+      "meta_sha256": "35aaa671dee45bf5d20ea53e9185ff6bbf8d5ab655da2100a57f50debcf8b04f",
       "app_sha256": "d3162dbd34b5b6ee5dc2f590ced40dd7a6c892a94d2778f47a632d88d6482b03",
       "api": 1,
       "packageName": "com.kryonos.helloworld",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/demos/hello_world/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/demos/hello_world/",
       "files": [
         {
           "path": "app.json",
-          "size": 511,
-          "sha256": "0bb9a460cc5f164905bc7e98b1bc14d4d917b63845e622e4a1fe8f773da7bbdc"
+          "size": 504,
+          "sha256": "35aaa671dee45bf5d20ea53e9185ff6bbf8d5ab655da2100a57f50debcf8b04f"
         },
         {
           "path": "main.js",
@@ -69,17 +69,17 @@
     "Modern Ui": {
       "meta": "app.json",
       "app": "main.js",
-      "meta_sha256": "aabaf0ae341a70c01feb15f79c7fba3ab6e27e90b788352690cdb865f1ace304",
+      "meta_sha256": "e067fd664531d25b4c05ca560e4381cb2ddf237c44483474f46779c9633425dc",
       "app_sha256": "7ce341f7b6fd11e8bc834ff15e23896e6a8340ba532ecb020de5e1f25e053073",
       "api": 1,
       "packageName": "com.kryonos.modernui",
       "runtime": "js",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/demos/modern_ui/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/demos/modern_ui/",
       "files": [
         {
           "path": "app.json",
-          "size": 551,
-          "sha256": "aabaf0ae341a70c01feb15f79c7fba3ab6e27e90b788352690cdb865f1ace304"
+          "size": 544,
+          "sha256": "e067fd664531d25b4c05ca560e4381cb2ddf237c44483474f46779c9633425dc"
         },
         {
           "path": "main.js",

@@ -2,7 +2,7 @@
   "name": "Thermal Monitoring",
   "packageName": "com.kryonos.thermalmonitoring",
   "version": "1.1.0",
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/utilities/thermals/app.json",
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/utilities/thermals/app.json",
   "api": 1,
   "main": "main.js",
   "author": "KryonOS Team",

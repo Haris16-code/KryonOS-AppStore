@@ -3,16 +3,16 @@
     "KryonBrowser Lite": {
       "packageName": "com.kryonos.proxybrowser.wasm",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/internet/com.kryonos.proxybrowser.wasm/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/internet/com.kryonos.proxybrowser.wasm/",
       "meta": "app.json",
-      "meta_sha256": "db92d94c6043e90ad2fe3b3b9dbbc7fed657f14eb98549a04f8c3e2ed237289b",
+      "meta_sha256": "d06f3734aed55bda0848377486995fac58ec446f5e46263235a7e06e7cf6e437",
       "app": "main.wasm",
       "app_sha256": "e93016e84665e33d731a2801c6794226661560aa664b4ba69d768f5a45a0f3b8",
       "files": [
         {
           "path": "app.json",
-          "size": 565,
-          "sha256": "db92d94c6043e90ad2fe3b3b9dbbc7fed657f14eb98549a04f8c3e2ed237289b"
+          "size": 558,
+          "sha256": "d06f3734aed55bda0848377486995fac58ec446f5e46263235a7e06e7cf6e437"
         },
         {
           "path": "main.c",

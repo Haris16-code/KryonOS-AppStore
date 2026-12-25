@@ -10,5 +10,5 @@
   "main": "main.js",
   "changelog": "Initial release of Image Viewer featuring dual storage selection (Flash & SD Card), pre-flight metadata inspection, zoom/scale modes, pan navigation, trackball controls, and slideshow.",
   "allowCompanionLaunch": true,
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/js/media/com.kryonos.imageviewer/app.json"
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/js/media/com.kryonos.imageviewer/app.json"
 }

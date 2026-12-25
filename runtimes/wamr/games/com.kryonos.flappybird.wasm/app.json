@@ -9,5 +9,5 @@
   "api_level": 4,
   "main": "main.wasm",
   "changelog": "WAMR non-AOT (.wasm) edition of KryonOS Flappy Bird.",
-  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/games/com.kryonos.flappybird.wasm/app.json"
+  "metaUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.flappybird.wasm/app.json"
 }

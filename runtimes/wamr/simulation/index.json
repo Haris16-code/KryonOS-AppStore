@@ -3,16 +3,16 @@
     "Physics Drop (AOT)": {
       "packageName": "com.kryonos.physicsdrop.aot",
       "runtime": "wamr",
-      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/v4.0.0-beta/runtimes/wamr/simulation/com.kryonos.physicsdrop.aot/",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/simulation/com.kryonos.physicsdrop.aot/",
       "meta": "app.json",
-      "meta_sha256": "f149b3de4d4fb43d327f3289ceba3b4d253da599f5afae7c3c6e5cc9d20cabc7",
+      "meta_sha256": "fb5579158851a1a14b8da604f2c3dcb375157addef0f11d86e7ad84a1e92fb8c",
       "app": "main.aot",
       "app_sha256": "9b46cbd0574b56fc4e887561575433ee3b93ebd3db891dff377a5b2c0431099e",
       "files": [
         {
           "path": "app.json",
-          "size": 490,
-          "sha256": "f149b3de4d4fb43d327f3289ceba3b4d253da599f5afae7c3c6e5cc9d20cabc7"
+          "size": 483,
+          "sha256": "fb5579158851a1a14b8da604f2c3dcb375157addef0f11d86e7ad84a1e92fb8c"
         },
         {
           "path": "main.aot",
