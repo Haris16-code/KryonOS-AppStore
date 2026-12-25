@@ -1,0 +1,204 @@
+{
+  "apps": {
+    "Bubble Shooter (AOT)": {
+      "packageName": "com.kryonos.bubbleshooter.aot",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.bubbleshooter.aot/",
+      "meta": "app.json",
+      "meta_sha256": "451faa75da5d7db0e7f62e7276b52b33040838d68fe9e6e1bdd338cd2efe843a",
+      "app": "main.aot",
+      "app_sha256": "2ceaadec841c3006aef4d1832d4d1ffe7354529cdd0e4b729bf718215035c405",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 564,
+          "sha256": "451faa75da5d7db0e7f62e7276b52b33040838d68fe9e6e1bdd338cd2efe843a"
+        },
+        {
+          "path": "main.aot",
+          "size": 46128,
+          "sha256": "2ceaadec841c3006aef4d1832d4d1ffe7354529cdd0e4b729bf718215035c405"
+        },
+        {
+          "path": "main.c",
+          "size": 41037,
+          "sha256": "42ba88a7f8e2664d2fc9ef0597a0f7aa771026104002035ccd462424af61ba1f"
+        },
+        {
+          "path": "main.wasm",
+          "size": 17438,
+          "sha256": "ef6d3315d28d55b02e57832be8a254038e6c75d81a3a7ddaa4e2a737b4251317"
+        }
+      ]
+    },
+    "Flappy Bird (AOT)": {
+      "packageName": "com.kryonos.flappybird.aot",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.flappybird.aot/",
+      "meta": "app.json",
+      "meta_sha256": "3aa00fcd07b3de5932d6c0c983e10578c09920a2af6b7f0b4a794246d15fc016",
+      "app": "main.aot",
+      "app_sha256": "7bee526725700bbc64052a0dc49ca4e94fe62343030cf4ad1774ebbc488f7687",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 644,
+          "sha256": "3aa00fcd07b3de5932d6c0c983e10578c09920a2af6b7f0b4a794246d15fc016"
+        },
+        {
+          "path": "main.aot",
+          "size": 43608,
+          "sha256": "7bee526725700bbc64052a0dc49ca4e94fe62343030cf4ad1774ebbc488f7687"
+        },
+        {
+          "path": "main.c",
+          "size": 29733,
+          "sha256": "78abc76b935e6e8b461d309535fef0082d4438a83309b5171a5bec781fabc23f"
+        },
+        {
+          "path": "main.wasm",
+          "size": 13779,
+          "sha256": "e4abd775d6f2a6e7d171e8850c2951ec78d6a4c1a6f911dccd98d9b751564fa5"
+        }
+      ]
+    },
+    "Flappy Bird (WAMR)": {
+      "packageName": "com.kryonos.flappybird.wasm",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.flappybird.wasm/",
+      "meta": "app.json",
+      "meta_sha256": "552401dbf6ae33b4d0bc2751e5b44c3fc5701b551bbd0a208522786fed5e78fb",
+      "app": "main.wasm",
+      "app_sha256": "7327e574caee851f3c5a400e69a9756ff7e30b31e92f22d40fb1092c00c9495e",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 665,
+          "sha256": "552401dbf6ae33b4d0bc2751e5b44c3fc5701b551bbd0a208522786fed5e78fb"
+        },
+        {
+          "path": "main.c",
+          "size": 29733,
+          "sha256": "78abc76b935e6e8b461d309535fef0082d4438a83309b5171a5bec781fabc23f"
+        },
+        {
+          "path": "main.wasm",
+          "size": 19903,
+          "sha256": "7327e574caee851f3c5a400e69a9756ff7e30b31e92f22d40fb1092c00c9495e"
+        },
+        {
+          "path": "README.md",
+          "size": 449,
+          "sha256": "aba404370fb8f3195d3e18874113224e198c9e09c2584b619861fd0f03c1c12b"
+        }
+      ]
+    },
+    "Helix Jump 3D": {
+      "packageName": "com.kryonos.helixjump.wasm",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.helixjump.wasm/",
+      "meta": "app.json",
+      "meta_sha256": "96197dc2609f7425a6019dfd3e2f041f74212d9c98f9178abf9ea79a24fb4593",
+      "app": "main.wasm",
+      "app_sha256": "a2fb4f279b3ca26d5210b0942748bd3692a4de35a79d6840e9effea9a1e35967",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 417,
+          "sha256": "96197dc2609f7425a6019dfd3e2f041f74212d9c98f9178abf9ea79a24fb4593"
+        },
+        {
+          "path": "assets/sounds/mixkit-game-level-completed-2059.wav",
+          "size": 624896,
+          "sha256": "8da83b49ceb580493ba7c7081ec3d176fe069d4505474b604f6fb08b339bd32a"
+        },
+        {
+          "path": "assets/sounds/mixkit-game-level-music-689.wav",
+          "size": 960236,
+          "sha256": "8cf05dfeeea631f9160cd0ac2e2d4194c047085818a36f06d20f85fd1c51b192"
+        },
+        {
+          "path": "assets/sounds/mixkit-player-losing-or-failing-2042.wav",
+          "size": 529984,
+          "sha256": "01fa604c84ea0a24e7508d1d109537f6c28e3db0d58ab79a76cf60892067eb99"
+        },
+        {
+          "path": "assets/sounds/mixkit-video-game-treasure-2066.wav",
+          "size": 353132,
+          "sha256": "655d1d38b88be9b96ccb37a41b4b95fc88b16c142fae2fd64490dc1112b8d834"
+        },
+        {
+          "path": "assets/sounds/mixkit-winning-a-coin-video-game-2069.wav",
+          "size": 180884,
+          "sha256": "bff5c76442da525f142d39baa743387c5719bcc2c69827f9139db57127bc8eaf"
+        },
+        {
+          "path": "main.aot",
+          "size": 107020,
+          "sha256": "b6864b7e6deb7083ed7538818ea5a6a1b9b7771af164b846a51eeb76b506ad00"
+        },
+        {
+          "path": "main.c",
+          "size": 61431,
+          "sha256": "41667eb01cf1d787057064823cb712d5f0232bdbda90972f402cef7927fb8ce9"
+        },
+        {
+          "path": "main.wasm",
+          "size": 39941,
+          "sha256": "a2fb4f279b3ca26d5210b0942748bd3692a4de35a79d6840e9effea9a1e35967"
+        }
+      ]
+    },
+    "3D Soccer Ball (OBJ)": {
+      "packageName": "com.kryonos.soccerball.aot",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/games/com.kryonos.soccerball.aot/",
+      "meta": "app.json",
+      "meta_sha256": "91d76351ae621596c3843938b70ac55181cad8d5f728188c6f0b3fb006143e0a",
+      "app": "main.aot",
+      "app_sha256": "d2438b97237e6f426a957245b4c88cdbc734601b30db6363b6825b914647d6a4",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 507,
+          "sha256": "91d76351ae621596c3843938b70ac55181cad8d5f728188c6f0b3fb006143e0a"
+        },
+        {
+          "path": "assets/ball.mtl",
+          "size": 459,
+          "sha256": "74b167e3d0b6802bd9615d09b8323e4678b969885a8eb5c31741c0e86822b38f"
+        },
+        {
+          "path": "assets/ball.obj",
+          "size": 42581,
+          "sha256": "ea058b7e056546ff3fd63c82f6ca06debeadec99accfa6dc40a18fc7bb31fe87"
+        },
+        {
+          "path": "assets/black.jpg",
+          "size": 87922,
+          "sha256": "7e27bc213d95a250641cddfb09c5102e9df27b2c06f52d3ea456ed4e01729ee2"
+        },
+        {
+          "path": "assets/white.jpg",
+          "size": 86474,
+          "sha256": "d3fea9ce5d3ddba7428fbc53b18387ecc5123312e83e4410cc6599c4a206959f"
+        },
+        {
+          "path": "main.aot",
+          "size": 32704,
+          "sha256": "d2438b97237e6f426a957245b4c88cdbc734601b30db6363b6825b914647d6a4"
+        },
+        {
+          "path": "main.c",
+          "size": 23515,
+          "sha256": "95f5717bce8b86d00e2e9d1c20c120914596cbe3015b50673340c3e36a435aac"
+        },
+        {
+          "path": "main.wasm",
+          "size": 10410,
+          "sha256": "9e807323b0a9095fa4e2c58f4b3095475124209e1fa0878a3895b5993e956f5e"
+        }
+      ]
+    }
+  }
+}

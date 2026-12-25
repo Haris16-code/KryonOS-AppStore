@@ -1,0 +1,92 @@
+{
+  "apps": {
+    "KryonAV Security": {
+      "packageName": "com.kryonos.antivirus.wasm",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/utilities/com.kryonos.antivirus.wasm/",
+      "meta": "app.json",
+      "meta_sha256": "b02d110349b7692b439dfe166b09c44d4c786c4b33aed93978374c6349e9dbb5",
+      "app": "main.wasm",
+      "app_sha256": "4c7d89da9ebceeec1936bead4eb99f55154ac25073e8f6b498a4560af1407698",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 505,
+          "sha256": "b02d110349b7692b439dfe166b09c44d4c786c4b33aed93978374c6349e9dbb5"
+        },
+        {
+          "path": "main.c",
+          "size": 31905,
+          "sha256": "a94172f8831308036ab28e603d276910b64bfb4c44fe354c14daea1353c2b545"
+        },
+        {
+          "path": "main.wasm",
+          "size": 29914,
+          "sha256": "4c7d89da9ebceeec1936bead4eb99f55154ac25073e8f6b498a4560af1407698"
+        }
+      ]
+    },
+    "KryonBench 3D (AOT)": {
+      "packageName": "com.kryonos.benchmark.aot",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/utilities/com.kryonos.benchmark.aot/",
+      "meta": "app.json",
+      "meta_sha256": "2ce8f66f688a6b3917d4ccd4821066260f017537825fe97b57fe8093c589f09a",
+      "app": "main.aot",
+      "app_sha256": "06cae6dae2d790aff81f3817bdcfb9989654c80db6766d79ee1cc7987cb9a7bc",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 505,
+          "sha256": "2ce8f66f688a6b3917d4ccd4821066260f017537825fe97b57fe8093c589f09a"
+        },
+        {
+          "path": "main.aot",
+          "size": 66860,
+          "sha256": "06cae6dae2d790aff81f3817bdcfb9989654c80db6766d79ee1cc7987cb9a7bc"
+        },
+        {
+          "path": "main.c",
+          "size": 22082,
+          "sha256": "fbecf1c652dd24531ec01f6b2cf03d772f8da51e89636908744ff58dc5755266"
+        },
+        {
+          "path": "main.wasm",
+          "size": 19019,
+          "sha256": "0176ccd8187c3b66ca083e2f879b1260ecf403c66232a51c628ff23c708ef221"
+        }
+      ]
+    },
+    "KryonBench 3D (WAMR)": {
+      "packageName": "com.kryonos.benchmark.wasm",
+      "runtime": "wamr",
+      "baseUrl": "https://raw.githubusercontent.com/Haris16-code/KryonOS-AppStore/refs/heads/main/runtimes/wamr/utilities/com.kryonos.benchmark.wasm/",
+      "meta": "app.json",
+      "meta_sha256": "eb6148dff1085c3e6293d061f551ccf9618d3e5ace438481845a8f8a7d25ede8",
+      "app": "main.wasm",
+      "app_sha256": "f6e63d8c80195c17ba20306f2548375fc4f3a512760a8abc8224e51a2efdcae7",
+      "files": [
+        {
+          "path": "app.json",
+          "size": 499,
+          "sha256": "eb6148dff1085c3e6293d061f551ccf9618d3e5ace438481845a8f8a7d25ede8"
+        },
+        {
+          "path": "main.c",
+          "size": 22074,
+          "sha256": "67f6ed980bb1cef3437f17e5146a9ed30702294d0c58d5c7262776b205dc3e57"
+        },
+        {
+          "path": "main.wasm",
+          "size": 19019,
+          "sha256": "f6e63d8c80195c17ba20306f2548375fc4f3a512760a8abc8224e51a2efdcae7"
+        },
+        {
+          "path": "README.md",
+          "size": 582,
+          "sha256": "0158a42b94cc5fcffe282e00d774fcd38e314a1c728a4ce16a2fc91c12cbde37"
+        }
+      ]
+    }
+  }
+}
